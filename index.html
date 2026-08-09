@@ -1,0 +1,2337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BlockForge: Survival & Inventory MP</title>
+    <style>
+        :root {
+            --mc-font: 'Courier New', Courier, monospace;
+            --btn-bg: #7aa549;
+            --btn-hover: #8ebd54;
+            --ui-bg: rgba(0, 0, 0, 0.85);
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body { overflow: hidden; background-color: #87CEEB; font-family: var(--mc-font); color: white; touch-action: none; }
+
+        /* Initial UI Layer */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: radial-gradient(circle, rgba(20,20,25,0.9) 0%, rgba(0,0,0,1) 100%);
+            z-index: 100; transition: opacity 0.5s ease;
+        }
+
+        .title {
+            font-size: clamp(3rem, 8vw, 5rem); font-weight: bold; text-shadow: 4px 4px 0px #000;
+            margin-bottom: 20px; letter-spacing: 2px; color: #d4d4d4; text-align: center;
+        }
+        .title span { color: #7aa549; }
+
+        /* Mode Selection on Start Screen */
+        .mode-selection {
+            display: flex; gap: 15px; margin-bottom: 20px; justify-content: center; flex-wrap: wrap;
+        }
+        .mode-btn {
+            background-color: #555; color: #aaa; border: 4px solid #333;
+            padding: 10px 25px; font-size: clamp(1rem, 3vw, 1.2rem); font-weight: bold; font-family: var(--mc-font);
+            cursor: pointer; box-shadow: inset 0px 4px 0px rgba(255,255,255,0.1), 0px 6px 0px #000;
+            transition: all 0.1s;
+        }
+        .mode-btn.active {
+            background-color: var(--btn-bg); color: white; border-color: #3e5c20;
+            box-shadow: inset 0px 4px 0px rgba(255,255,255,0.3), 0px 6px 0px #000;
+        }
+
+        .btn {
+            background-color: var(--btn-bg); color: white; border: 4px solid #3e5c20;
+            padding: 15px 60px; font-size: clamp(1.2rem, 4vw, 1.5rem); font-weight: bold; font-family: var(--mc-font);
+            cursor: pointer; box-shadow: inset 0px 4px 0px rgba(255,255,255,0.3), 0px 8px 0px #000;
+            transition: all 0.1s;
+        }
+        .btn:hover:not(:disabled) { background-color: var(--btn-hover); }
+        .btn:active:not(:disabled) { transform: translateY(4px); box-shadow: inset 0px 2px 0px rgba(255,255,255,0.3), 0px 4px 0px #000; }
+        .btn:disabled { background-color: #555; border-color: #333; color: #888; cursor: not-allowed; }
+
+        /* Multiplayer specific */
+        #multiplayer-status { 
+            font-size: 1.2rem; color: #ffeb3b; margin-bottom: 15px; text-align: center; 
+            white-space: pre-line; min-height: 30px; 
+            user-select: text !important; -webkit-user-select: text !important; pointer-events: auto;
+        }
+        #join-id { 
+            padding:12px; font-size:1.2rem; font-family:var(--mc-font); 
+            background:rgba(0,0,0,0.6); color:white; border:2px solid #7aa549; 
+            text-align:center; user-select: text !important; -webkit-user-select: text !important; pointer-events: auto;
+        }
+        #join-id:focus { outline: none; border-color: #8ebd54; background: rgba(20,20,20,0.9); }
+
+        /* Loading Bar */
+        #loading-screen { display: none; flex-direction: column; align-items: center; }
+        .progress-bar { width: clamp(250px, 80vw, 400px); height: 30px; background: #222; border: 2px solid #555; margin-top: 20px; }
+        .progress-fill { height: 100%; width: 0%; background: #7aa549; transition: width 0.1s linear; }
+        .loading-text { margin-top: 10px; font-size: 1.2rem; }
+
+        /* HUD elements */
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; width: 20px; height: 20px;
+            transform: translate(-50%, -50%); pointer-events: none; display: none; z-index: 5;
+        }
+        #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255, 255, 255, 0.8); }
+        #crosshair::before { top: 9px; left: 0; width: 20px; height: 2px; }
+        #crosshair::after { top: 0; left: 9px; width: 2px; height: 20px; }
+
+        /* MINECRAFT-STYLE HIT/HURT RED FLASH OVERLAY */
+        #hurt-overlay {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            pointer-events: none; z-index: 8; opacity: 0;
+            background: radial-gradient(circle, rgba(255,0,0,0.0) 40%, rgba(200,0,0,0.55) 100%);
+        }
+        #hurt-overlay.flash { animation: hurtFlash 0.35s ease-out; }
+        @keyframes hurtFlash {
+            0% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+
+        /* MINECRAFT HOTBAR */
+        #hotbar {
+            position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 2px; padding: 4px; z-index: 7; display: none;
+            background: rgba(40,40,40,0.6);
+            border: 4px solid #777; border-top-color: #aaa; border-left-color: #aaa; border-bottom-color: #444; border-right-color: #444;
+        }
+        .slot {
+            width: 44px; height: 44px; background: #8b8b8b;
+            border: 2px solid #373737; border-top-color: #fff; border-left-color: #fff;
+            position: relative; cursor: pointer; display: flex; justify-content: center; align-items: center;
+        }
+        .slot.active { border: 2px solid white; outline: 3px solid #222; box-shadow: inset 0 0 6px rgba(0,0,0,0.8); z-index: 2; transform: scale(1.05); }
+        .slot img { width: 80%; height: 80%; image-rendering: pixelated; }
+        .slot .count {
+            position: absolute; bottom: -2px; right: 2px;
+            font-size: 14px; font-weight: bold; text-shadow: 2px 2px 0px #000; color: white;
+        }
+
+        /* In-Game Settings UI */
+        #ingame-ui { position: absolute; top: 15px; right: 15px; z-index: 6; display: none; }
+        #settings-btn { padding: 10px 15px; font-size: 1.1rem; }
+
+        #settings-modal {
+            display: none; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); background: var(--ui-bg);
+            padding: 30px; border: 4px solid #555; z-index: 20; width: clamp(300px, 90vw, 450px);
+            box-shadow: 0px 10px 30px rgba(0,0,0,0.8);
+        }
+        #settings-modal h2 { margin-bottom: 15px; color: #7aa549; text-align: center; font-size: 1.8rem;}
+        
+        .instructions {
+            margin-bottom: 20px; line-height: 1.6; font-size: 1rem;
+            background: rgba(255,255,255,0.05); padding: 15px; border: 2px solid #444;
+        }
+        .instructions strong { color: #8ebd54; }
+
+        .toggle-container {
+            display: flex; align-items: center; cursor: pointer; font-size: 1.1rem; margin-bottom: 15px;
+            background: rgba(255,255,255,0.05); padding: 10px 15px; border: 2px solid #444;
+        }
+        .toggle-container input { width: 20px; height: 20px; margin-right: 15px; cursor: pointer; }
+
+        /* Mobile / On-Screen Controls */
+        #mobile-controls {
+            display: none; 
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            pointer-events: none; z-index: 5;
+        }
+        #left-touch-zone {
+            position: absolute; top: 0; left: 0; width: 50vw; height: 100vh;
+            pointer-events: auto; display: none;
+        }
+        
+        #mobile-perspective-btn {
+            position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+            width: 44px; height: 44px; background: rgba(0, 0, 0, 0.45);
+            border: 2px solid rgba(255, 255, 255, 0.6); border-radius: 6px;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 1.4rem; color: white; pointer-events: auto; z-index: 10;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.6); cursor: pointer;
+        }
+        #mobile-perspective-btn:active { background: rgba(255, 255, 255, 0.3); transform: translateX(-50%) scale(0.95); }
+
+        #joystick-base {
+            position: absolute; bottom: 40px; left: 40px; width: 120px; height: 120px;
+            background: rgba(30, 30, 30, 0.5); border: 2px solid rgba(0, 0, 0, 0.4);
+            border-radius: 50%; pointer-events: auto; box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+        #joystick-stick {
+            position: absolute; top: 50%; left: 50%; width: 50px; height: 50px;
+            background: rgba(200, 200, 200, 0.8); border: 2px solid rgba(50, 50, 50, 0.6);
+            border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+        }
+        
+        .action-btn {
+            position: absolute; width: 65px; height: 65px;
+            background: rgba(200, 200, 200, 0.8); border: 2px solid rgba(50, 50, 50, 0.6);
+            border-radius: 50%; pointer-events: auto;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 1.5rem; font-weight: bold; color: rgba(0,0,0,0.6);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.4); cursor: pointer;
+        }
+        #jump-btn { bottom: 40px; right: 40px; }
+        
+        #mobile-inv-btn {
+            width: 50px; height: 50px; border-radius: 8px; bottom: 15px; left: calc(50% + 220px);
+            background: rgba(40,40,40,0.8); border: 3px solid #777; font-size: 1.2rem; display: flex;
+        }
+
+        /* INVENTORY UI SYSTEM */
+        #inv-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.7); z-index: 50;
+            display: none; justify-content: center; align-items: center;
+        }
+
+        .inv-window {
+            background: #c6c6c6; border: 4px solid; border-color: #fff #555 #555 #fff;
+            padding: 15px; display: flex; flex-direction: column; gap: 10px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.8); color: #3f3f3f;
+            position: relative;
+        }
+
+        #inv-close-btn {
+            position: absolute; top: -14px; right: -14px; width: 30px; height: 30px;
+            background: #c6c6c6; border: 3px solid; border-color: #fff #555 #555 #fff;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px; font-weight: bold; color: #3f3f3f; cursor: pointer;
+            z-index: 60; user-select: none; border-radius: 3px;
+        }
+        #inv-close-btn:hover { background: #d64545; color: #fff; }
+        #inv-close-btn:active { border-color: #555 #fff #fff #555; }
+
+        .inv-survival-top { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 10px; }
+        .inv-player-section { display: flex; gap: 8px; align-items: flex-end; }
+        .inv-armor-slots { display: flex; flex-direction: column; gap: 3px; }
+        
+        .inv-player-preview {
+            width: 110px; height: 160px; background: #000;
+            border: 2px solid; border-color: #373737 #fff #fff #373737;
+            position: relative; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .inv-player-preview canvas { width: 100%; height: 100%; display: block; outline: none; }
+
+        .inv-crafting-section { display: flex; flex-direction: column; gap: 5px; }
+        .inv-crafting-grid-container { display: flex; align-items: center; gap: 15px; }
+        .inv-crafting-grid { display: grid; grid-template-columns: repeat(2, 44px); gap: 3px; }
+        .inv-arrow { font-size: 28px; color: #555; }
+        .inv-recipe-btn {
+            width: 34px; height: 34px; background: #4a913c; border: 2px solid;
+            border-color: #62bd4f #27521e #27521e #62bd4f; display: flex;
+            justify-content: center; align-items: center; cursor: pointer; color: white; margin-top: 10px;
+        }
+
+        .inv-grid-3x9 { display: grid; grid-template-columns: repeat(9, 44px); gap: 3px; }
+        .inv-separator { height: 8px; }
+
+        #inv-creative { width: 420px; }
+        .inv-creative-palette {
+            display: grid; grid-template-columns: repeat(9, 44px); grid-template-rows: repeat(5, 44px);
+            gap: 3px; max-height: 250px; overflow-y: auto; background: #8b8b8b;
+            padding: 4px; border: 2px solid; border-color: #373737 #fff #fff #373737;
+        }
+        .inv-search { width: 100%; padding: 8px; background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737; color: white; font-family: var(--mc-font); outline: none; margin-bottom: 8px;}
+    </style>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/simplex-noise/2.4.0/simplex-noise.min.js"></script>
+    <!-- WEBRTC DEPENDENCY -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div id="start-screen">
+            <div class="title">Block<span>Forge</span></div>
+            
+            <div class="mode-selection" id="multiplayer-selection">
+                <button class="mode-btn active" id="btn-singleplayer">SINGLEPLAYER</button>
+                <button class="mode-btn" id="btn-host">HOST MP</button>
+                <button class="mode-btn" id="btn-join">JOIN MP</button>
+            </div>
+            
+            <div class="mode-selection" id="mode-selection">
+                <button class="mode-btn active" id="btn-survival">SURVIVAL</button>
+                <button class="mode-btn" id="btn-creative">CREATIVE</button>
+            </div>
+            
+            <div id="join-ui" style="display:none; margin-bottom: 20px;">
+                <input type="text" id="join-id" placeholder="Enter Host ID..." autocomplete="off">
+            </div>
+            
+            <div id="multiplayer-status"></div>
+
+            <button class="btn" id="play-btn">GENERATE WORLD</button>
+        </div>
+        
+        <div id="loading-screen">
+            <div class="title">Volumetric Terrain...</div>
+            <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+            <div class="loading-text" id="loading-text">Carving 3D Caves...</div>
+        </div>
+    </div>
+
+    <!-- Inventory Overlay -->
+    <div id="inv-overlay">
+        <div class="inv-window">
+            <div id="inv-close-btn" title="Close">✕</div>
+            <div id="inv-survival">
+                <div class="inv-survival-top">
+                    <div class="inv-player-section">
+                        <div class="inv-armor-slots">
+                            <div class="slot" title="Helmet">🪖</div>
+                            <div class="slot" title="Chestplate">👕</div>
+                            <div class="slot" title="Leggings">👖</div>
+                            <div class="slot" title="Boots">👢</div>
+                        </div>
+                        <div class="inv-player-preview" id="ui-player-container"></div>
+                        <div style="align-self: flex-end;"><div class="slot" title="Offhand Shield">🛡️</div></div>
+                    </div>
+                    <div class="inv-crafting-section">
+                        <span style="font-size: 14px;">Crafting</span>
+                        <div class="inv-crafting-grid-container">
+                            <div class="inv-crafting-grid">
+                                <div class="slot"></div><div class="slot"></div>
+                                <div class="slot"></div><div class="slot"></div>
+                            </div>
+                            <span class="inv-arrow">➜</span>
+                            <div class="slot" title="Result"></div>
+                        </div>
+                        <div class="inv-recipe-btn" title="Recipe Book">📖</div>
+                    </div>
+                </div>
+                <div class="inv-separator"></div>
+                <div class="inv-grid-3x9" id="inv-main-storage"></div>
+                <div class="inv-separator"></div>
+                <div class="inv-grid-3x9" id="inv-hotbar-storage"></div>
+            </div>
+
+            <div id="inv-creative" style="display: none;">
+                <input type="text" class="inv-search" placeholder="Search item..." />
+                <div style="font-size: 13px; margin-bottom:4px;">Item Palette</div>
+                <div class="inv-creative-palette" id="inv-creative-palette"></div>
+                <div class="inv-separator"></div>
+                <div class="inv-grid-3x9" id="inv-creative-hotbar"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="hurt-overlay"></div>
+    <div id="hotbar"></div>
+
+    <div id="ingame-ui">
+        <button class="btn" id="settings-btn">⚙️</button>
+    </div>
+
+    <div id="mobile-controls">
+        <div id="mobile-perspective-btn" title="Toggle Perspective">📷</div>
+        <div id="left-touch-zone"></div>
+        <div id="joystick-base"><div id="joystick-stick"></div></div>
+        <div id="jump-btn" class="action-btn">▲</div>
+        <div id="mobile-inv-btn" class="action-btn" title="Inventory">🎒</div>
+    </div>
+
+    <div id="settings-modal">
+        <h2>Settings</h2>
+        <div class="instructions">
+            <strong>Movement:</strong> WASD / Joystick<br>
+            <strong>Camera:</strong> Cycle Perspective (V key / Top Camera Icon)<br>
+            <strong>Mobile Interact:</strong> Tap screen to place, Hold to break<br>
+            <strong>PC Interact:</strong> Left-Click break, Right-Click place<br>
+            <strong>Hotbar:</strong> Tap items or Keys 1-9<br>
+            <strong>Inventory:</strong> Press TAB (PC) or Backpack Icon (Mobile)
+        </div>
+        <label class="toggle-container" id="joystick-toggle-label" style="display:none;"><input type="checkbox" id="desktop-joystick-toggle"> Enable Joystick</label>
+        <label class="toggle-container" id="auto-joystick-label" style="display:none;"><input type="checkbox" id="auto-joystick-toggle"> Auto (Dynamic) Joystick</label>
+        <label class="toggle-container"><input type="checkbox" id="auto-jump-toggle"> Enable Auto-Jump</label>
+        <button class="btn" id="close-settings-btn" style="width: 100%; margin-top: 10px;">RESUME</button>
+    </div>
+
+    <script>
+        const uiLayer = document.getElementById('ui-layer'), startScreen = document.getElementById('start-screen');
+        const loadingScreen = document.getElementById('loading-screen'), playBtn = document.getElementById('play-btn');
+        const progressFill = document.getElementById('progress'), loadingText = document.getElementById('loading-text');
+        
+        const crosshair = document.getElementById('crosshair'), ingameUI = document.getElementById('ingame-ui');
+        const hurtOverlayEl = document.getElementById('hurt-overlay');
+        function triggerHurtFlash() {
+            hurtOverlayEl.classList.remove('flash'); void hurtOverlayEl.offsetWidth; hurtOverlayEl.classList.add('flash');
+        }
+        function triggerAttackSwing() {
+            isAttacking = true; attackTime = 0;
+            if (window.networkManager) window.networkManager.sendAttack();
+        }
+        const settingsBtn = document.getElementById('settings-btn'), settingsModal = document.getElementById('settings-modal');
+        const closeSettingsBtn = document.getElementById('close-settings-btn');
+        const hotbarEl = document.getElementById('hotbar');
+        
+        const autoJumpToggle = document.getElementById('auto-jump-toggle'), desktopJoyToggle = document.getElementById('desktop-joystick-toggle');
+        const autoJoyToggle = document.getElementById('auto-joystick-toggle'), mobileControls = document.getElementById('mobile-controls');
+        const leftTouchZone = document.getElementById('left-touch-zone'), joyBase = document.getElementById('joystick-base');
+        const joyStick = document.getElementById('joystick-stick'), jumpBtn = document.getElementById('jump-btn');
+        const mobileInvBtn = document.getElementById('mobile-inv-btn'), mobilePerspectiveBtn = document.getElementById('mobile-perspective-btn');
+        const joyToggleLabel = document.getElementById('joystick-toggle-label'), autoJoyLabel = document.getElementById('auto-joystick-label');
+
+        let scene, camera, renderer, skyPivot, sunLight, ambientLight, cloudMesh, voxelsGroup;
+        let cloudPositions = [];
+        let controlsEnabled = false;
+        
+        let gameMode = 'survival';
+        document.getElementById('btn-survival').addEventListener('click', (e) => {
+            gameMode = 'survival';
+            e.target.classList.add('active');
+            document.getElementById('btn-creative').classList.remove('active');
+        });
+        document.getElementById('btn-creative').addEventListener('click', (e) => {
+            gameMode = 'creative';
+            e.target.classList.add('active');
+            document.getElementById('btn-survival').classList.remove('active');
+        });
+
+        // NETWORK UI INTEGRATION
+        let mpMode = 'single';
+        document.getElementById('btn-singleplayer').addEventListener('click', (e) => {
+            mpMode = 'single';
+            e.target.classList.add('active');
+            document.getElementById('btn-host').classList.remove('active');
+            document.getElementById('btn-join').classList.remove('active');
+            document.getElementById('join-ui').style.display = 'none';
+            document.getElementById('play-btn').innerText = "GENERATE WORLD";
+            document.getElementById('multiplayer-status').innerText = "";
+        });
+        document.getElementById('btn-host').addEventListener('click', (e) => {
+            mpMode = 'host';
+            e.target.classList.add('active');
+            document.getElementById('btn-singleplayer').classList.remove('active');
+            document.getElementById('btn-join').classList.remove('active');
+            document.getElementById('join-ui').style.display = 'none';
+            document.getElementById('play-btn').innerText = "START HOSTING";
+            document.getElementById('multiplayer-status').innerText = "";
+        });
+        document.getElementById('btn-join').addEventListener('click', (e) => {
+            mpMode = 'join';
+            e.target.classList.add('active');
+            document.getElementById('btn-singleplayer').classList.remove('active');
+            document.getElementById('btn-host').classList.remove('active');
+            document.getElementById('join-ui').style.display = 'block';
+            document.getElementById('play-btn').innerText = "CONNECT & PLAY";
+            document.getElementById('multiplayer-status').innerText = "";
+        });
+
+        // WEBRTC HIGH-PERF MULTIPLAYER MANAGER
+        class NetworkManager {
+            constructor() {
+                this.peer = null;
+                this.connections = [];
+                this.isHost = false;
+                this.isMultiplayer = true;
+                this.remotePlayers = {};
+                this.lastSync = 0;
+                this.myId = null;
+                this.hostId = null;
+                this.knownPeers = [];      // ids of all peers in the session (used for host election)
+                this.migrating = false;
+            }
+            
+            init(isHost, targetId = null) {
+                this.isHost = isHost;
+                if (targetId) this.hostId = targetId;
+                const statusEl = document.getElementById('multiplayer-status');
+                statusEl.innerText = "Initializing WebRTC P2P...";
+                playBtn.disabled = true;
+                
+                this.peer = new Peer({
+                    config: {
+                        iceServers: [
+                            { urls: 'stun:stun.l.google.com:19302' },
+                            { urls: 'stun:stun1.l.google.com:19302' },
+                            { urls: 'stun:stun2.l.google.com:19302' }
+                        ]
+                    }
+                });
+                
+                this.peer.on('open', id => {
+                    this.myId = id;
+                    playBtn.disabled = false;
+                    if (isHost) {
+                        this.hostId = id;
+                        statusEl.innerText = "Hosting... Your Game ID:\n" + id + "\n\n(Share this ID with friends!)";
+                        playBtn.innerText = "START HOSTING (PLAY)";
+                    } else {
+                        statusEl.innerText = "Connecting to " + targetId + "...";
+                        let conn = this.peer.connect(targetId, { reliable: true });
+                        this.setupConnection(conn);
+                    }
+                });
+                
+                this.peer.on('connection', conn => {
+                    if (this.isHost) {
+                        this.setupConnection(conn);
+                        statusEl.innerText += "\nPlayer joined!";
+                    }
+                });
+                
+                this.peer.on('error', err => {
+                    console.error("PeerJS Error:", err);
+                    if (this.migrating) return; // errors during migration are expected/retried
+                    statusEl.innerText = "Error: " + err.type;
+                    playBtn.disabled = false;
+                    playBtn.innerText = "RETRY";
+                    window.networkManager = null;
+                });
+            }
+            
+            setupConnection(conn) {
+                this.connections.push(conn);
+                conn.on('open', () => {
+                    if (!this.isHost) {
+                        document.getElementById('multiplayer-status').innerText = "Connected! Downloading World Data...";
+                        conn.send({ type: 'reqWorld' });
+                    } else {
+                        // Host tells everyone (including the newcomer) the current peer list, for host-migration election
+                        this.broadcastPeerList();
+                    }
+                });
+                
+                conn.on('data', data => {
+                    this.handleData(conn.peer, data);
+                });
+                
+                conn.on('close', () => {
+                    this.removeRemotePlayer(conn.peer);
+                    this.connections = this.connections.filter(c => c !== conn);
+                    if (this.isHost) {
+                        this.broadcastPeerList();
+                    } else if (conn.peer === this.hostId) {
+                        this.handleHostLost();
+                    }
+                });
+            }
+
+            broadcastPeerList() {
+                if (!this.isHost) return;
+                let ids = [this.myId, ...this.connections.map(c => c.peer)];
+                this.sendData({ type: 'peerList', hostId: this.myId, peers: ids });
+            }
+
+            // Called by a NON-host client when its connection to the host is lost.
+            // Deterministically elects the lowest-sorted remaining peer id as the new host.
+            handleHostLost() {
+                if (this.isHost || this.migrating) return;
+                this.migrating = true;
+                document.getElementById('multiplayer-status').innerText = "Host disconnected... migrating.";
+
+                let remaining = (this.knownPeers.length ? this.knownPeers : [this.myId])
+                    .filter(id => id !== this.hostId);
+                if (!remaining.includes(this.myId)) remaining.push(this.myId);
+                remaining.sort();
+                let newHostId = remaining[0];
+
+                this.connections = [];
+                for (let id in this.remotePlayers) this.removeRemotePlayer(id);
+
+                if (newHostId === this.myId) {
+                    // I become the new host, keep my existing peer connection (same id)
+                    this.isHost = true;
+                    this.hostId = this.myId;
+                    this.migrating = false;
+                    document.getElementById('multiplayer-status').innerText = "You are now the host.";
+                    this.peer.removeAllListeners('connection');
+                    this.peer.on('connection', conn => { this.setupConnection(conn); });
+                } else {
+                    // Reconnect to the newly elected host
+                    this.hostId = newHostId;
+                    setTimeout(() => {
+                        let conn = this.peer.connect(newHostId, { reliable: true });
+                        this.setupConnection(conn);
+                        conn.on('open', () => { this.migrating = false; });
+                        conn.on('error', () => { this.migrating = false; });
+                    }, 400); // brief delay so the elected host has time to switch into hosting mode
+                }
+            }
+
+            sendData(data) {
+                this.connections.forEach(conn => {
+                    if (conn.open) conn.send(data);
+                });
+            }
+            
+            sendVoxelUpdate(x, y, z, type) {
+                if(!this.isMultiplayer) return;
+                this.sendData({ type: 'voxel', x, y, z, v: type });
+            }
+            
+            sendPlayerUpdate() {
+                if(!this.isMultiplayer || !playerObj) return;
+                this.sendData({ 
+                    type: 'player', 
+                    pos: playerObj.position.toArray(), 
+                    rot: playerObj.rotation.y, 
+                    headPitch: cameraPivot.rotation.x 
+                });
+            }
+
+            sendAttack() {
+                if (!this.isMultiplayer || !playerObj) return;
+                let dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+                let origin = new THREE.Vector3(); camera.getWorldPosition(origin);
+                this.sendData({ type: 'attack', id: this.myId, origin: origin.toArray(), dir: dir.toArray() });
+            }
+
+            sendJump() {
+                if (!this.isMultiplayer) return;
+                this.sendData({ type: 'jump', id: this.myId });
+            }
+
+            sendPickup(itemId) {
+                if (!this.isMultiplayer || !itemId) return;
+                this.sendData({ type: 'pickup', id: itemId });
+            }
+            
+            handleData(peerId, data) {
+                if (data.type === 'voxel') {
+                    if (window.worldData) {
+                        setVoxel(data.x, data.y, data.z, data.v, true);
+                        if (typeof updateChunkAt === 'function' && voxelsGroup) updateChunkAt(data.x, data.z);
+                    }
+                    if (this.isHost) {
+                        this.connections.forEach(c => { if(c.peer !== peerId && c.open) c.send(data); });
+                    }
+                } else if (data.type === 'player') {
+                    if (voxelsGroup) this.updateRemotePlayer(peerId, data.pos, data.rot, data.headPitch);
+                    if (this.isHost) {
+                        this.connections.forEach(c => {
+                            if(c.peer !== peerId && c.open) c.send({ type: 'remotePlayer', id: peerId, pos: data.pos, rot: data.rot, headPitch: data.headPitch });
+                        });
+                    }
+                } else if (data.type === 'remotePlayer' && !this.isHost) {
+                    if (voxelsGroup) this.updateRemotePlayer(data.id, data.pos, data.rot, data.headPitch);
+                } else if (data.type === 'reqWorld' && this.isHost) {
+                    let conn = this.connections.find(c => c.peer === peerId);
+                    if(conn) {
+                        conn.send({ type: 'worldData', buffer: worldData.slice().buffer });
+                        this.connections.forEach(otherConn => {
+                            if (otherConn.peer !== peerId && this.remotePlayers[otherConn.peer]) {
+                                let rp = this.remotePlayers[otherConn.peer];
+                                conn.send({ type: 'remotePlayer', id: otherConn.peer, pos: rp.position.toArray(), rot: rp.rotation.y, headPitch: rp.userData.headPivot.rotation.x });
+                            }
+                        });
+                    }
+                } else if (data.type === 'worldData' && !this.isHost) {
+                    worldData.set(new Uint8Array(data.buffer));
+                    startGameLoading(true); 
+                } else if (data.type === 'peerList') {
+                    this.knownPeers = data.peers;
+                    if (!this.isHost) this.hostId = data.hostId;
+                } else if (data.type === 'drop') {
+                    if (voxelsGroup) {
+                        let mat = blockMaterials[data.t];
+                        if (mat) spawnDroppedItem(new THREE.Vector3().fromArray(data.pos), mat, data.t, true, data.id);
+                    }
+                    if (this.isHost) {
+                        this.connections.forEach(c => { if(c.peer !== peerId && c.open) c.send(data); });
+                    }
+                } else if (data.type === 'pickup') {
+                    // Someone else already collected this item - remove it here too so it
+                    // doesn't keep spinning/rendering after it's already been taken.
+                    for (let i = droppedItems.length - 1; i >= 0; i--) {
+                        if (droppedItems[i].netId === data.id) {
+                            scene.remove(droppedItems[i].mesh);
+                            droppedItems.splice(i, 1);
+                        }
+                    }
+                    if (this.isHost) {
+                        this.connections.forEach(c => { if(c.peer !== peerId && c.open) c.send(data); });
+                    }
+                } else if (data.type === 'jump') {
+                    let jumperId = data.id || peerId;
+                    let rp = this.remotePlayers[jumperId];
+                    if (rp) { rp.userData.jumpTime = 0.001; }
+                    if (this.isHost) {
+                        this.connections.forEach(c => { if(c.peer !== peerId && c.open) c.send(data); });
+                    }
+                } else if (data.type === 'attack') {
+                    let attackerId = data.id || peerId;
+                    let rp = this.remotePlayers[attackerId];
+                    if (rp) { rp.userData.isAttacking = true; rp.userData.attackTime = 0; }
+
+                    let origin = new THREE.Vector3().fromArray(data.origin);
+                    let dir = new THREE.Vector3().fromArray(data.dir);
+
+                    // Locally decide if I was hit, and apply Minecraft-style knockback
+                    if (playerObj) {
+                        let toMe = playerObj.position.clone().add(new THREE.Vector3(0, 0.9, 0)).sub(origin);
+                        let dist = toMe.length();
+                        if (dist < 4.0) {
+                            let along = toMe.clone().normalize().dot(dir);
+                            if (along > 0.85) {
+                                triggerHurtFlash();
+                                let kb = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+                                velocity.x += kb.x * 6.0; velocity.z += kb.z * 6.0; velocity.y = Math.max(velocity.y, 5.5);
+                                isGrounded = false;
+                            }
+                        }
+                    }
+
+                    // Apply the same visible knockback to whichever remote player was hit, so everyone sees the victim pushed back
+                    for (let rid in this.remotePlayers) {
+                        let victim = this.remotePlayers[rid];
+                        let toVictim = victim.position.clone().add(new THREE.Vector3(0, 0.9, 0)).sub(origin);
+                        let vdist = toVictim.length();
+                        if (vdist < 4.0) {
+                            let valong = toVictim.clone().normalize().dot(dir);
+                            if (valong > 0.85) {
+                                if (!victim.userData.knockback) victim.userData.knockback = new THREE.Vector3();
+                                let kb = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+                                victim.userData.knockback.set(kb.x * 3.0, 3.5, kb.z * 3.0);
+                                victim.userData.knockbackTime = 0.3;
+                            }
+                        }
+                    }
+
+                    if (this.isHost) {
+                        this.connections.forEach(c => { if(c.peer !== peerId && c.open) c.send(data); });
+                    }
+                }
+            }
+            
+            updateRemotePlayer(id, posArray, rotY, headPitch) {
+                if (!this.remotePlayers[id]) {
+                    this.remotePlayers[id] = this.createPlayerMesh();
+                    this.remotePlayers[id].position.fromArray(posArray);
+                    this.remotePlayers[id].rotation.y = rotY;
+                    scene.add(this.remotePlayers[id]);
+                }
+                
+                let p = this.remotePlayers[id];
+                if (!p.userData.targetPos) p.userData.targetPos = new THREE.Vector3();
+                let now = performance.now();
+                if (p.userData.lastPacketTime) {
+                    p.userData.lastPacketDt = Math.max(0.008, Math.min(0.5, (now - p.userData.lastPacketTime) / 1000));
+                }
+                p.userData.lastPacketTime = now;
+                if (!p.userData.lastTargetPos) p.userData.lastTargetPos = p.userData.targetPos.clone();
+                else p.userData.lastTargetPos.copy(p.userData.targetPos);
+                p.userData.targetPos.fromArray(posArray);
+                p.userData.targetRotY = rotY;
+                p.userData.targetHeadPitch = headPitch;
+            }
+            
+            removeRemotePlayer(id) {
+                if (this.remotePlayers[id]) {
+                    scene.remove(this.remotePlayers[id]);
+                    delete this.remotePlayers[id];
+                }
+            }
+            
+            createPlayerMesh() {
+                let p = new THREE.Group(); let model = new THREE.Group();
+                const mats = createSteveTextures(); const px = 1.0 / 16; const S = 0.9;
+                
+                const headMesh = new THREE.Mesh(new THREE.BoxGeometry(8*px*S, 8*px*S, 8*px*S), mats.head); 
+                let headPivot = new THREE.Group(); headMesh.position.y = 4*px*S; headPivot.position.y = 24*px*S; headPivot.add(headMesh); model.add(headPivot);
+                
+                const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(8*px*S, 12*px*S, 4*px*S), mats.torso); 
+                torsoMesh.position.y = 18*px*S; model.add(torsoMesh);
+                
+                const armGeo = new THREE.BoxGeometry(4*px*S, 12*px*S, 4*px*S);
+                const armLMesh = new THREE.Mesh(armGeo, mats.arm), armRMesh = new THREE.Mesh(armGeo, mats.arm); 
+                let armLPivot = new THREE.Group(); let armRPivot = new THREE.Group();
+                armLMesh.position.set(0, -5*px*S, 0); armRMesh.position.set(0, -5*px*S, 0); armLPivot.position.set(6*px*S, 23*px*S, 0); armRPivot.position.set(-6*px*S, 23*px*S, 0);
+                armLPivot.add(armLMesh); armRPivot.add(armRMesh); model.add(armLPivot); model.add(armRPivot);
+                
+                const legGeo = new THREE.BoxGeometry(4*px*S, 12*px*S, 4*px*S);
+                const legLMesh = new THREE.Mesh(legGeo, mats.leg), legRMesh = new THREE.Mesh(legGeo, mats.leg); 
+                let legLPivot = new THREE.Group(); let legRPivot = new THREE.Group();
+                legLMesh.position.set(0, -6*px*S, 0); legRMesh.position.set(0, -6*px*S, 0); legLPivot.position.set(2*px*S, 12*px*S, 0); legRPivot.position.set(-2*px*S, 12*px*S, 0);
+                legLPivot.add(legLMesh); legRPivot.add(legRMesh); model.add(legLPivot); model.add(legRPivot);
+                
+                p.add(model); model.rotation.y = Math.PI;
+                p.userData = { headPivot, armLPivot, armRPivot, legLPivot, legRPivot, walkTime: 0 };
+                return p;
+            }
+        }
+
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
+        
+        let autoJumpEnabled = true, isDesktopJoystickEnabled = isMobile, isAutoJoystick = false;
+        autoJumpToggle.checked = true; desktopJoyToggle.checked = isDesktopJoystickEnabled;
+        
+        mobileControls.style.display = isMobile ? 'block' : 'none';
+        if (isMobile) {
+            joyToggleLabel.style.display = 'flex';
+            autoJoyLabel.style.display = 'flex';
+        }
+        
+        let gameTime = 0.0, lastTime = 0; 
+        let waterPondMaterialRef, waterOceanMaterialRef; 
+        let simplex;
+
+        let targetHighlight, breakHighlight, crackTextures = [];
+        let isBreaking = false, breakTarget = null, breakProgress = 0, droppedItems = [];
+        
+        let mobileTouchPos = null, mobileTouchStartPos = { x: 0, y: 0 };
+        let mobileTouchTime = 0, isTap = false, breakTimeout = null;
+        
+        const BREAK_TIME_REQUIRED = 0.6; 
+
+        const CHUNK_SIZE = 16;
+        const WORLD_CHUNKS = 6; 
+        const WORLD_SIZE = CHUNK_SIZE * WORLD_CHUNKS; 
+        const WORLD_HEIGHT = 64;
+        const WATER_LEVEL = 24;
+        const BLOCK_SIZE = 1;
+
+        const VOXEL = {
+            AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, WOOD: 5, LEAVES: 6, 
+            WATER: 7, COAL: 8, IRON: 9, GOLD: 10, DIAMOND: 11, BEDROCK: 12, DEEPSLATE: 13,
+            SNOW: 14, ICE: 15, CACTUS: 16, MUD: 17, PINE_LEAVES: 18, WOOD_SPRUCE: 19, WATER_OCEAN: 20,
+            BUCKET: 21, WATER_BUCKET: 22
+        };
+        const isTransparent = [
+            true, false, false, false, false, false, true, true, 
+            false, false, false, false, false, false, false, true, false, false, true, false, true,
+            true, true
+        ];
+        
+        window.worldData = new Uint8Array(WORLD_SIZE * WORLD_HEIGHT * WORLD_SIZE);
+        
+        let chunkMeshes = {}; 
+        let blockMaterials = {};
+        const blockGeometry = new THREE.BoxGeometry(BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+        const blockIcons = {};
+
+        const inventory = Array.from({length: 36}, () => ({ type: null, count: 0 }));
+        let activeSlot = 0;
+        let isInventoryOpen = false;
+        
+        let currentHitPos = null, currentHitMat = null, currentHitType = null, currentPlacePos = null;
+
+        function getVoxel(x, y, z) {
+            if (x < 0 || x >= WORLD_SIZE || y < 0 || y >= WORLD_HEIGHT || z < 0 || z >= WORLD_SIZE) return VOXEL.AIR;
+            return worldData[Math.floor(x) + Math.floor(y) * WORLD_SIZE + Math.floor(z) * WORLD_SIZE * WORLD_HEIGHT];
+        }
+
+        // Multiplayer-aware setVoxel
+        function setVoxel(x, y, z, type, isRemote = false) {
+            if (x < 0 || x >= WORLD_SIZE || y < 0 || y >= WORLD_HEIGHT || z < 0 || z >= WORLD_SIZE) return;
+            worldData[Math.floor(x) + Math.floor(y) * WORLD_SIZE + Math.floor(z) * WORLD_SIZE * WORLD_HEIGHT] = type;
+            if (window.networkManager && !isRemote) {
+                window.networkManager.sendVoxelUpdate(x, y, z, type);
+            }
+        }
+
+        // Physics/collision queries continuous world-space coordinates and needs to know
+        // whether a block is solid there. Rendering places a block with integer index i
+        // centered at world (i,i,i) (spanning i-0.5 to i+0.5) - see buildChunkMesh's
+        // dummy.position.set(p.x, p.y, p.z) with a unit BoxGeometry, and raycasting already
+        // matches this by using Math.round() to find the hit block. getVoxel's Math.floor()
+        // instead treats index i as spanning [i, i+1), which is 0.5 lower/off from where the
+        // block is actually drawn, so collision resolved the player 0.5 units away from what's
+        // on screen (floating above ground, or clipping into walls). Shifting each axis by
+        // +0.5 before flooring makes floor(v+0.5) == round(v), aligning collision with both
+        // the render and the raycaster without touching either of those systems.
+        function isSolid(x, y, z) {
+            const b = getVoxel(x + 0.5, y + 0.5, z + 0.5);
+            return b !== VOXEL.AIR && b !== VOXEL.WATER && b !== VOXEL.WATER_OCEAN && b !== VOXEL.LEAVES && b !== VOXEL.PINE_LEAVES && b !== VOXEL.BUCKET && b !== VOXEL.WATER_BUCKET;
+        }
+
+        function playerCollision(x, y, z) {
+            const r = 0.28; const h = 1.6; 
+            return isSolid(x - r, y, z - r) || isSolid(x + r, y, z - r) ||
+                   isSolid(x - r, y + h, z - r) || isSolid(x + r, y + h, z - r) ||
+                   isSolid(x - r, y, z + r) || isSolid(x + r, y, z + r) ||
+                   isSolid(x - r, y + h, z + r) || isSolid(x + r, y + h, z + r);
+        }
+
+        function checkPlayerInBlock(bx, by, bz) {
+            const r = 0.3; const h = 1.8; 
+            const check = (px, py, pz) => (bx + 0.5 > px - r && bx - 0.5 < px + r && bz + 0.5 > pz - r && bz - 0.5 < pz + r && by + 0.5 > py && by - 0.5 < py + h);
+            
+            if (check(playerObj.position.x, playerObj.position.y, playerObj.position.z)) return true;
+            if (window.networkManager) {
+                for(let id in window.networkManager.remotePlayers) {
+                    let rp = window.networkManager.remotePlayers[id].position;
+                    if (check(rp.x, rp.y, rp.z)) return true;
+                }
+            }
+            return false;
+        }
+
+        playBtn.onclick = () => {
+            if (mpMode === 'host') {
+                if (!window.networkManager) {
+                    window.networkManager = new NetworkManager();
+                    window.networkManager.init(true);
+                } else {
+                    startGameLoading(false); // second click to actually launch server world
+                }
+            } else if (mpMode === 'join') {
+                if (!window.networkManager) {
+                    let id = document.getElementById('join-id').value.trim();
+                    if (!id) return alert("Please enter a Host ID!");
+                    window.networkManager = new NetworkManager();
+                    window.networkManager.init(false, id);
+                }
+            } else {
+                startGameLoading(false);
+            }
+        };
+
+        function startGameLoading(skipWorldGen = false) {
+            if (isMobile) {
+                try {
+                    const docEl = document.documentElement;
+                    if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
+                    else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen().catch(() => {});
+                    if (screen.orientation && screen.orientation.lock) {
+                        screen.orientation.lock('landscape').catch(() => {});
+                    }
+                } catch (e) {}
+            }
+
+            simplex = new SimplexNoise();
+            startScreen.style.display = 'none';
+            loadingScreen.style.display = 'flex';
+            
+            let progress = 0;
+            const loadInterval = setInterval(() => {
+                progress += 10;
+                progressFill.style.width = `${progress}%`;
+                if(progress === 20) loadingText.innerText = "Simulating Volumetric Density...";
+                if(progress === 50) loadingText.innerText = "Skinning Surface Strata...";
+                if(progress === 70) loadingText.innerText = "Generating Chunk Meshes...";
+                if(progress === 90) loadingText.innerText = "Spawning Character...";
+
+                if (progress >= 100) {
+                    clearInterval(loadInterval);
+                    setTimeout(() => initEngine(skipWorldGen), 100); 
+                }
+            }, 80);
+        }
+
+        function buildCrackTextures() {
+            const texs = [];
+            for (let stage = 1; stage <= 10; stage++) {
+                const canvas = document.createElement('canvas'); canvas.width = 32; canvas.height = 32;
+                const ctx = canvas.getContext('2d'); ctx.clearRect(0,0,32,32);
+                let seed = 1453; function seededRandom() { let x = Math.sin(seed++) * 10000; return x - Math.floor(x); }
+                ctx.fillStyle = 'rgba(20,20,20,0.85)';
+                let numCracks = stage * 3;
+                for (let c = 0; c < numCracks; c++) {
+                    let startX = 16 + (seededRandom() - 0.5) * stage * 1.5;
+                    let startY = 16 + (seededRandom() - 0.5) * stage * 1.5;
+                    let len = seededRandom() * stage * 1.5; let ang = seededRandom() * Math.PI * 2;
+                    for(let l = 0; l < len; l += 0.5) ctx.fillRect(Math.floor(startX + Math.cos(ang)*l), Math.floor(startY + Math.sin(ang)*l), 2, 2);
+                }
+                const tex = new THREE.CanvasTexture(canvas); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; texs.push(tex);
+            }
+            return texs;
+        }
+
+        function generatePixelTexture(type) {
+            const size = 16; const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            function adjustColor(rgb, variance) {
+                return `rgb(${Math.max(0, Math.min(255, Math.floor(rgb[0] + variance)))}, ${Math.max(0, Math.min(255, Math.floor(rgb[1] + variance)))}, ${Math.max(0, Math.min(255, Math.floor(rgb[2] + variance)))})`;
+            }
+
+            function textureBuildOut() {
+                const texture = new THREE.CanvasTexture(canvas);
+                texture.magFilter = THREE.NearestFilter; texture.minFilter = THREE.NearestFilter;
+                return texture;
+            }
+
+            if (type === 'bucket' || type === 'water_bucket') {
+                ctx.clearRect(0, 0, size, size);
+                const isWaterBucket = (type === 'water_bucket');
+                const darkBorder = "#2b2b2b";
+                const lightMetal = "#e0e0e0";
+                const midMetal = "#9e9e9e";
+                const darkMetal = "#595959";
+
+                const bucketPixelMap = [
+                    [5,3,darkBorder],[6,3,darkBorder],[9,3,darkBorder],[10,3,darkBorder],
+                    [4,4,darkBorder],[11,4,darkBorder],[3,5,darkBorder],[12,5,darkBorder],
+                    [3,6,darkBorder],[12,6,darkBorder],[4,7,darkBorder],[11,7,darkBorder],
+                    [4,8,darkBorder],[11,8,darkBorder],[5,9,darkBorder],[10,9,darkBorder],
+                    [5,10,darkBorder],[6,10,darkBorder],[7,10,darkBorder],[8,10,darkBorder],[9,10,darkBorder],
+                    [5,4,lightMetal],[6,4,midMetal],[9,darkMetal],[10,darkMetal],
+                    [4,5,lightMetal],[5,5,midMetal],[10,midMetal],[11,darkMetal],
+                    [4,6,lightMetal],[5,6,midMetal],[10,midMetal],[11,darkMetal],
+                    [5,7,lightMetal],[6,7,midMetal],[9,darkMetal],[10,darkMetal],
+                    [5,8,lightMetal],[6,8,midMetal],[9,darkMetal],[10,darkMetal],
+                    [6,9,lightMetal],[7,9,midMetal],[8,midMetal],[9,darkMetal]
+                ];
+
+                bucketPixelMap.forEach(([px, py, col]) => {
+                    if(col) { ctx.fillStyle = col; ctx.fillRect(px, py, 1, 1); }
+                });
+
+                if (isWaterBucket) {
+                    ctx.fillStyle = "#2b66d9"; ctx.fillRect(6, 5, 4, 2); ctx.fillRect(6, 7, 3, 1);
+                    ctx.fillStyle = "#4fa3ff"; ctx.fillRect(6, 5, 2, 1);
+                } else {
+                    ctx.fillStyle = "#1e1e1e"; ctx.fillRect(6, 5, 4, 2); ctx.fillRect(6, 7, 3, 1);
+                }
+                return textureBuildOut();
+            }
+
+            for (let x = 0; x < size; x++) {
+                for (let y = 0; y < size; y++) {
+                    let noise = (Math.random() * 40) - 20; 
+                    if (type === 'dirt') ctx.fillStyle = adjustColor([100, 65, 35], simplex.noise2D(x * 1.5, y * 1.5) * 15 + noise * 0.5);
+                    else if (type === 'grass_top') ctx.fillStyle = adjustColor([90, 160, 60], noise + simplex.noise2D(x * 0.5, y * 0.5) * 20);
+                    else if (type === 'grass_side') {
+                        let isGrass = y < 3 || (y < 6 && Math.random() > 0.5);
+                        ctx.fillStyle = isGrass ? adjustColor([90, 160, 60], noise) : adjustColor([100, 65, 35], simplex.noise2D(x * 1.5, y * 1.5) * 15 + noise * 0.5);
+                    } else if (type === 'stone') ctx.fillStyle = adjustColor([115, 115, 115], simplex.noise2D(x * 0.8, y * 0.8) * 15);
+                    else if (type === 'deepslate') ctx.fillStyle = adjustColor([60, 60, 65], simplex.noise2D(x * 0.9, y * 0.9) * 8 + ((y % 4 === 0) ? -15 : 0));
+                    else if (type.startsWith('ore_')) {
+                        ctx.fillStyle = type.includes('diamond') || type.includes('gold') ? 
+                            adjustColor([60, 60, 65], simplex.noise2D(x * 0.9, y * 0.9) * 8 + ((y % 4 === 0) ? -15 : 0)) : adjustColor([115, 115, 115], simplex.noise2D(x * 0.8, y * 0.8) * 15);
+                        ctx.fillRect(x, y, 1, 1);
+                        if (Math.random() < 0.15) {
+                            if(type.includes('coal')) ctx.fillStyle = adjustColor([20, 20, 20], noise);
+                            else if(type.includes('iron')) ctx.fillStyle = adjustColor([220, 180, 150], noise);
+                            else if(type.includes('gold')) ctx.fillStyle = adjustColor([250, 215, 0], noise);
+                            else if(type.includes('diamond')) ctx.fillStyle = adjustColor([50, 220, 220], noise);
+                            ctx.fillRect(x, y, 1, 1);
+                        } continue; 
+                    } else if (type === 'bedrock') ctx.fillStyle = adjustColor([40, 40, 40], (Math.random() * 100) - 50);
+                    else if (type === 'sand') ctx.fillStyle = adjustColor([210, 195, 130], noise * 0.8);
+                    else if (type === 'wood_side') ctx.fillStyle = adjustColor([75, 50, 30], (Math.random() * 20 - 10) + (x % 3 === 0 ? -30 : 0));
+                    else if (type === 'wood_top') { let dist = Math.sqrt(Math.pow(x-8, 2) + Math.pow(y-8, 2)); ctx.fillStyle = adjustColor([130, 95, 55], noise * 0.5 + Math.sin(dist * 2) * 20); }
+                    else if (type === 'wood_spruce_side') ctx.fillStyle = adjustColor([50, 30, 15], (Math.random() * 15 - 8) + (x % 3 === 0 ? -15 : 0));
+                    else if (type === 'wood_spruce_top') { let dist = Math.sqrt(Math.pow(x-8, 2) + Math.pow(y-8, 2)); ctx.fillStyle = adjustColor([85, 60, 35], noise * 0.5 + Math.sin(dist * 2) * 15); }
+                    else if (type === 'leaves') { if (Math.random() < 0.25) ctx.fillStyle = 'rgba(0,0,0,0)'; else ctx.fillStyle = adjustColor([50, 110, 35], noise * 1.2); }
+                    else if (type === 'water') {
+                        let wNoise = simplex.noise2D(x * 0.4, y * 0.4) * 12;
+                        ctx.fillStyle = adjustColor([20, 120, 210], wNoise);
+                    }
+                    else if (type === 'snow') ctx.fillStyle = adjustColor([245, 248, 250], simplex.noise2D(x * 2.5, y * 2.5) * 5 + noise * 0.3);
+                    else if (type === 'ice') ctx.fillStyle = adjustColor([160, 200, 240], noise * 0.2);
+                    else if (type === 'mud') ctx.fillStyle = adjustColor([50, 35, 20], noise);
+                    else if (type === 'pine_leaves') { if (Math.random() < 0.2) ctx.fillStyle = 'rgba(0,0,0,0)'; else ctx.fillStyle = adjustColor([25, 60, 35], noise * 1.5); }
+                    else if (type === 'cactus_side') ctx.fillStyle = x % 4 === 0 ? adjustColor([30, 70, 20], noise) : adjustColor([50, 100, 40], noise);
+                    else if (type === 'cactus_top') ctx.fillStyle = adjustColor([60, 110, 50], noise);
+                    
+                    ctx.fillRect(x, y, 1, 1);
+                }
+            }
+            return textureBuildOut();
+        }
+
+        function registerIcon(voxelType, map) { if(map && map.image) blockIcons[voxelType] = map.image.toDataURL(); }
+
+        function initMaterials() {
+            const matOpts = { roughness: 0.9, metalness: 0.0 };
+            const mGrassTop = new THREE.MeshStandardMaterial({ map: generatePixelTexture('grass_top'), ...matOpts });
+            const mGrassSide = new THREE.MeshStandardMaterial({ map: generatePixelTexture('grass_side'), ...matOpts });
+            const mDirt = new THREE.MeshStandardMaterial({ map: generatePixelTexture('dirt'), ...matOpts });
+            blockMaterials[VOXEL.GRASS] = [mGrassSide, mGrassSide, mGrassTop, mDirt, mGrassSide, mGrassSide];
+            blockMaterials[VOXEL.DIRT] = mDirt;
+            blockMaterials[VOXEL.STONE] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('stone'), ...matOpts });
+            blockMaterials[VOXEL.DEEPSLATE] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('deepslate'), ...matOpts });
+            blockMaterials[VOXEL.SAND] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('sand'), ...matOpts });
+            
+            const mWoodSide = new THREE.MeshStandardMaterial({ map: generatePixelTexture('wood_side'), ...matOpts });
+            const mWoodTop = new THREE.MeshStandardMaterial({ map: generatePixelTexture('wood_top'), ...matOpts });
+            blockMaterials[VOXEL.WOOD] = [mWoodSide, mWoodSide, mWoodTop, mWoodTop, mWoodSide, mWoodSide];
+            
+            const mWoodSpruceSide = new THREE.MeshStandardMaterial({ map: generatePixelTexture('wood_spruce_side'), ...matOpts });
+            const mWoodSpruceTop = new THREE.MeshStandardMaterial({ map: generatePixelTexture('wood_spruce_top'), ...matOpts });
+            blockMaterials[VOXEL.WOOD_SPRUCE] = [mWoodSpruceSide, mWoodSpruceSide, mWoodSpruceTop, mWoodSpruceTop, mWoodSpruceSide, mWoodSpruceSide];
+            
+            blockMaterials[VOXEL.LEAVES] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('leaves'), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+            blockMaterials[VOXEL.PINE_LEAVES] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('pine_leaves'), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+            
+            blockMaterials[VOXEL.COAL] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('ore_coal'), ...matOpts });
+            blockMaterials[VOXEL.IRON] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('ore_iron'), ...matOpts });
+            blockMaterials[VOXEL.GOLD] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('ore_gold'), ...matOpts });
+            blockMaterials[VOXEL.DIAMOND] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('ore_diamond_deepslate'), ...matOpts });
+            blockMaterials[VOXEL.BEDROCK] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('bedrock'), ...matOpts });
+            
+            blockMaterials[VOXEL.SNOW] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('snow'), ...matOpts });
+            blockMaterials[VOXEL.ICE] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('ice'), transparent: true, opacity: 0.6, roughness: 0.1, metalness: 0.1, depthWrite: false });
+            blockMaterials[VOXEL.MUD] = new THREE.MeshStandardMaterial({ map: generatePixelTexture('mud'), ...matOpts });
+            
+            const mCactusSide = new THREE.MeshStandardMaterial({ map: generatePixelTexture('cactus_side'), ...matOpts });
+            const mCactusTop = new THREE.MeshStandardMaterial({ map: generatePixelTexture('cactus_top'), ...matOpts });
+            blockMaterials[VOXEL.CACTUS] = [mCactusSide, mCactusSide, mCactusTop, mCactusTop, mCactusSide, mCactusSide];
+
+            const mBucket = new THREE.MeshStandardMaterial({ map: generatePixelTexture('bucket'), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+            const mWaterBucket = new THREE.MeshStandardMaterial({ map: generatePixelTexture('water_bucket'), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+            blockMaterials[VOXEL.BUCKET] = mBucket;
+            blockMaterials[VOXEL.WATER_BUCKET] = mWaterBucket;
+
+            const mWater = new THREE.MeshStandardMaterial({ 
+                color: 0x0077be,
+                map: generatePixelTexture('water'), 
+                transparent: true, 
+                opacity: 0.65, 
+                roughness: 0.05, 
+                metalness: 0.1, 
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+            mWater.onBeforeCompile = (shader) => {
+                shader.uniforms.uTime = { value: 0 }; waterPondMaterialRef = shader; waterOceanMaterialRef = shader;
+                shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n uniform float uTime;`)
+                .replace('#include <begin_vertex>', `#include <begin_vertex>\n #ifdef USE_INSTANCING\n vec4 worldPos = instanceMatrix * vec4(position, 1.0);\n #else\n vec4 worldPos = modelMatrix * vec4(position, 1.0);\n #endif\n float isTop = step(0.4, position.y);\n float wave1 = sin(worldPos.x * 2.5 + uTime * 2.0) * cos(worldPos.z * 2.5 + uTime * 1.8) * 0.08;\n float wave2 = sin(worldPos.x * 6.0 - uTime * 3.5) * sin(worldPos.z * 6.0 + uTime * 3.0) * 0.03;\n transformed.y += (wave1 + wave2) * isTop;`);
+            };
+            blockMaterials[VOXEL.WATER] = mWater;
+            blockMaterials[VOXEL.WATER_OCEAN] = mWater;
+
+            registerIcon(VOXEL.GRASS, mGrassSide.map); registerIcon(VOXEL.DIRT, mDirt.map); registerIcon(VOXEL.STONE, blockMaterials[VOXEL.STONE].map);
+            registerIcon(VOXEL.DEEPSLATE, blockMaterials[VOXEL.DEEPSLATE].map); registerIcon(VOXEL.SAND, blockMaterials[VOXEL.SAND].map);
+            registerIcon(VOXEL.WOOD, mWoodSide.map); registerIcon(VOXEL.WOOD_SPRUCE, mWoodSpruceSide.map); registerIcon(VOXEL.LEAVES, blockMaterials[VOXEL.LEAVES].map);
+            registerIcon(VOXEL.PINE_LEAVES, blockMaterials[VOXEL.PINE_LEAVES].map); registerIcon(VOXEL.COAL, blockMaterials[VOXEL.COAL].map);
+            registerIcon(VOXEL.IRON, blockMaterials[VOXEL.IRON].map); registerIcon(VOXEL.GOLD, blockMaterials[VOXEL.GOLD].map);
+            registerIcon(VOXEL.DIAMOND, blockMaterials[VOXEL.DIAMOND].map); registerIcon(VOXEL.BEDROCK, blockMaterials[VOXEL.BEDROCK].map);
+            registerIcon(VOXEL.SNOW, blockMaterials[VOXEL.SNOW].map); registerIcon(VOXEL.ICE, blockMaterials[VOXEL.ICE].map);
+            registerIcon(VOXEL.MUD, blockMaterials[VOXEL.MUD].map); registerIcon(VOXEL.CACTUS, mCactusSide.map);
+            registerIcon(VOXEL.BUCKET, mBucket.map); registerIcon(VOXEL.WATER_BUCKET, mWaterBucket.map);
+        }
+
+        let playerObj, playerModel, headPivot, armLPivot, armRPivot, legLPivot, legRPivot, cameraPivot;
+        let walkTime = 0, swimTime = 0, cameraMode = 0; 
+        let isAttacking = false, attackTime = 0, attackDuration = 0.28;
+        let airTime = 0;
+        
+        let uiScene, uiCamera, uiRenderer, uiPlayerObj;
+
+        function createSteveTextures() {
+            const skin = '#aa7e5f'; const skinDark = '#90664b'; const hair = '#32261f'; const mouth = '#452c21';
+            const shirt = '#00a6a3'; const pants = '#484883'; const shoes = '#313038'; const eyeWhite = '#ffffff'; const pupil = '#4f4e8f';
+            function makeTex(w, h, drawFunc) {
+                const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+                const ctx = canvas.getContext('2d'); drawFunc(ctx);
+                const tex = new THREE.CanvasTexture(canvas); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+                return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
+            }
+            return { 
+                head: [makeTex(8,8,ctx=>{ctx.fillStyle=skin;ctx.fillRect(0,0,8,8);ctx.fillStyle=hair;ctx.fillRect(0,0,8,2);}), makeTex(8,8,ctx=>{ctx.fillStyle=skin;ctx.fillRect(0,0,8,8);ctx.fillStyle=hair;ctx.fillRect(0,0,8,2);}), makeTex(8,8,ctx=>{ctx.fillStyle=hair;ctx.fillRect(0,0,8,8);}), makeTex(8,8,ctx=>{ctx.fillStyle=hair;ctx.fillRect(0,0,8,8);}), makeTex(8,8,ctx=>{ctx.fillStyle=skin;ctx.fillRect(0,0,8,8);ctx.fillStyle=hair;ctx.fillRect(0,0,8,2);ctx.fillStyle=eyeWhite;ctx.fillRect(1,4,2,1);ctx.fillRect(5,4,2,1);ctx.fillStyle=pupil;ctx.fillRect(2,4,1,1);ctx.fillRect(5,4,1,1);ctx.fillStyle=skinDark;ctx.fillRect(3,5,2,1);ctx.fillStyle=mouth;ctx.fillRect(2,6,4,1);}), makeTex(8,8,ctx=>{ctx.fillStyle=hair;ctx.fillRect(0,0,8,8);})], 
+                torso: [makeTex(8,12,ctx=>{ctx.fillStyle=shirt;ctx.fillRect(0,0,8,12);}), makeTex(8,12,ctx=>{ctx.fillStyle=shirt;ctx.fillRect(0,0,8,12);}), makeTex(8,12,ctx=>{ctx.fillStyle=shirt;ctx.fillRect(0,0,8,12);}), makeTex(8,12,ctx=>{ctx.fillStyle=shirt;ctx.fillRect(0,0,8,12);}), makeTex(8,12,ctx=>{ctx.fillStyle=shirt;ctx.fillRect(0,0,8,12);ctx.fillStyle=skin;ctx.fillRect(3,0,2,1);}), makeTex(8,12,ctx=>{ctx.fillStyle=shirt;ctx.fillRect(0,0,8,12);})],
+                arm: [makeTex(4,12,ctx=>{ctx.fillStyle=skin;ctx.fillRect(0,0,4,12);ctx.fillStyle=shirt;ctx.fillRect(0,0,4,4);}), makeTex(4,12,ctx=>{ctx.fillStyle=skin;ctx.fillRect(0,0,4,12);ctx.fillStyle=shirt;ctx.fillRect(0,0,4,4);}), makeTex(4,4,ctx=>{ctx.fillStyle=shirt;ctx.fillRect(0,0,4,4);}), makeTex(4,4,ctx=>{ctx.fillStyle=skin;ctx.fillRect(0,0,4,4);}), makeTex(4,12,ctx=>{ctx.fillStyle=skin;ctx.fillRect(0,0,4,12);ctx.fillStyle=shirt;ctx.fillRect(0,0,4,4);}), makeTex(4,12,ctx=>{ctx.fillStyle=skin;ctx.fillRect(0,0,4,12);ctx.fillStyle=shirt;ctx.fillRect(0,0,4,4);})], 
+                leg: [makeTex(4,12,ctx=>{ctx.fillStyle=pants;ctx.fillRect(0,0,4,12);ctx.fillStyle=shoes;ctx.fillRect(0,9,4,3);}), makeTex(4,12,ctx=>{ctx.fillStyle=pants;ctx.fillRect(0,0,4,12);ctx.fillStyle=shoes;ctx.fillRect(0,9,4,3);}), makeTex(4,4,ctx=>{ctx.fillStyle=pants;ctx.fillRect(0,0,4,4);}), makeTex(4,4,ctx=>{ctx.fillStyle=shoes;ctx.fillRect(0,0,4,4);}), makeTex(4,12,ctx=>{ctx.fillStyle=pants;ctx.fillRect(0,0,4,12);ctx.fillStyle=shoes;ctx.fillRect(0,9,4,3);}), makeTex(4,12,ctx=>{ctx.fillStyle=pants;ctx.fillRect(0,0,4,12);ctx.fillStyle=shoes;ctx.fillRect(0,9,4,3);})] 
+            };
+        }
+
+        function buildPlayer() {
+            playerObj = new THREE.Group(); playerModel = new THREE.Group(); cameraPivot = new THREE.Group(); 
+            const mats = createSteveTextures(); const px = 1.0 / 16; const S = 0.9; 
+
+            const headMesh = new THREE.Mesh(new THREE.BoxGeometry(8*px*S, 8*px*S, 8*px*S), mats.head); 
+            headMesh.castShadow = true; headMesh.receiveShadow = true;
+            headMesh.layers.set(1);
+            headPivot = new THREE.Group(); headMesh.position.y = 4*px*S; headPivot.position.y = 24*px*S; headPivot.add(headMesh); playerModel.add(headPivot);
+            
+            const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(8*px*S, 12*px*S, 4*px*S), mats.torso); 
+            torsoMesh.castShadow = true; torsoMesh.receiveShadow = true; torsoMesh.position.y = 18*px*S; playerModel.add(torsoMesh);
+            
+            const armGeo = new THREE.BoxGeometry(4*px*S, 12*px*S, 4*px*S);
+            const armLMesh = new THREE.Mesh(armGeo, mats.arm), armRMesh = new THREE.Mesh(armGeo, mats.arm); 
+            armLMesh.castShadow = true; armLMesh.receiveShadow = true; 
+            armRMesh.castShadow = true; armRMesh.receiveShadow = true;
+            
+            armLPivot = new THREE.Group(); armRPivot = new THREE.Group();
+            armLMesh.position.set(0, -5*px*S, 0); armRMesh.position.set(0, -5*px*S, 0); armLPivot.position.set(6*px*S, 23*px*S, 0); armRPivot.position.set(-6*px*S, 23*px*S, 0);
+            armLPivot.add(armLMesh); armRPivot.add(armRMesh); playerModel.add(armLPivot); playerModel.add(armRPivot);
+            
+            const legGeo = new THREE.BoxGeometry(4*px*S, 12*px*S, 4*px*S);
+            const legLMesh = new THREE.Mesh(legGeo, mats.leg), legRMesh = new THREE.Mesh(legGeo, mats.leg); 
+            legLMesh.castShadow = true; legLMesh.receiveShadow = true; 
+            legRMesh.castShadow = true; legRMesh.receiveShadow = true;
+            
+            legLPivot = new THREE.Group(); legRPivot = new THREE.Group();
+            legLMesh.position.set(0, -6*px*S, 0); legRMesh.position.set(0, -6*px*S, 0); legLPivot.position.set(2*px*S, 12*px*S, 0); legRPivot.position.set(-2*px*S, 12*px*S, 0);
+            legLPivot.add(legLMesh); legRPivot.add(legRMesh); playerModel.add(legLPivot); playerModel.add(legRPivot);
+            
+            playerObj.add(playerModel); playerModel.rotation.y = Math.PI; cameraPivot.position.y = 28 * px * S; playerObj.add(cameraPivot); cameraPivot.add(camera);
+
+            let spawnX = Math.floor(WORLD_SIZE / 2); let spawnZ = Math.floor(WORLD_SIZE / 2); let spawnY = WORLD_HEIGHT - 1;
+            while (spawnY > 0 && getVoxel(spawnX, spawnY, spawnZ) === VOXEL.AIR) spawnY--;
+            playerObj.position.set(spawnX + 0.5, spawnY + 2.5, spawnZ + 0.5); scene.add(playerObj);
+            updatePerspective(); 
+        }
+        
+        function initUIPlayer() {
+            const container = document.getElementById('ui-player-container');
+            
+            uiScene = new THREE.Scene();
+            uiCamera = new THREE.PerspectiveCamera(40, 110 / 160, 0.1, 100);
+            uiCamera.position.set(0, 0.1, 3.8);
+
+            uiRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+            uiRenderer.setSize(110, 160);
+            container.appendChild(uiRenderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+            uiScene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            dirLight.position.set(1, 1, 2);
+            uiScene.add(dirLight);
+
+            uiPlayerObj = new THREE.Group();
+            const mats = createSteveTextures(); 
+            const px = 1.0 / 16; const S = 0.9;
+            
+            const headMesh = new THREE.Mesh(new THREE.BoxGeometry(8*px*S, 8*px*S, 8*px*S), mats.head);
+            headMesh.position.y = 28*px*S; uiPlayerObj.add(headMesh);
+            
+            const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(8*px*S, 12*px*S, 4*px*S), mats.torso);
+            torsoMesh.position.y = 18*px*S; uiPlayerObj.add(torsoMesh);
+            
+            const armGeo = new THREE.BoxGeometry(4*px*S, 12*px*S, 4*px*S);
+            const armLMesh = new THREE.Mesh(armGeo, mats.arm); armLMesh.position.set(6*px*S, 18*px*S, 0); uiPlayerObj.add(armLMesh);
+            const armRMesh = new THREE.Mesh(armGeo, mats.arm); armRMesh.position.set(-6*px*S, 18*px*S, 0); uiPlayerObj.add(armRMesh);
+            
+            const legGeo = new THREE.BoxGeometry(4*px*S, 12*px*S, 4*px*S);
+            const legLMesh = new THREE.Mesh(legGeo, mats.leg); legLMesh.position.set(2*px*S, 6*px*S, 0); uiPlayerObj.add(legLMesh);
+            const legRMesh = new THREE.Mesh(legGeo, mats.leg); legRMesh.position.set(-2*px*S, 6*px*S, 0); uiPlayerObj.add(legRMesh);
+
+            uiPlayerObj.position.y = -0.8;
+            uiPlayerObj.rotation.y = Math.PI / 8;
+            uiPlayerObj.rotation.x = 0.05;
+            uiScene.add(uiPlayerObj);
+        }
+
+        function updatePerspective() {
+            if (cameraMode === 0) { 
+                camera.position.set(0, 0, 0); camera.rotation.y = 0; 
+                camera.layers.disable(1); 
+                crosshair.style.display = isMobile ? 'none' : 'block'; 
+            }
+            else if (cameraMode === 1) { 
+                camera.position.set(0, 0.5, 4); camera.rotation.y = 0; 
+                camera.layers.enable(1); 
+                crosshair.style.display = 'none'; 
+            } 
+            else if (cameraMode === 2) { 
+                camera.position.set(0, 0.5, -4); camera.rotation.y = Math.PI; 
+                camera.layers.enable(1); 
+                crosshair.style.display = 'none'; 
+            }
+        }
+
+        function initInventoryUI() {
+            for (let i = 0; i < 9; i++) {
+                let s = createVisualSlot(i);
+                hotbarEl.appendChild(s);
+            }
+            
+            const mainStorage = document.getElementById('inv-main-storage');
+            for (let i = 9; i < 36; i++) {
+                mainStorage.appendChild(createVisualSlot(i, true));
+            }
+
+            const invHotbar = document.getElementById('inv-hotbar-storage');
+            const invCreativeHotbar = document.getElementById('inv-creative-hotbar');
+            for (let i = 0; i < 9; i++) {
+                invHotbar.appendChild(createVisualSlot(i, true));
+                invCreativeHotbar.appendChild(createVisualSlot(i, true));
+            }
+
+            const palette = document.getElementById('inv-creative-palette');
+            for(let key in blockIcons) {
+                let slot = document.createElement('div'); slot.className = 'slot';
+                let img = document.createElement('img'); img.src = blockIcons[key]; img.style.display = 'block';
+                slot.appendChild(img);
+                slot.onclick = () => {
+                    inventory[activeSlot] = { type: parseInt(key), count: 64 };
+                    updateHotbarUI();
+                };
+                palette.appendChild(slot);
+            }
+        }
+
+        function createVisualSlot(index, isMenu = false) {
+            let s = document.createElement('div');
+            s.className = 'slot' + (index === 0 && !isMenu ? ' active' : '');
+            s.dataset.index = index;
+            s.innerHTML = `<img src="" style="display:none;"><div class="count"></div>`;
+            s.addEventListener('click', () => { 
+                if(index < 9) { activeSlot = index; updateHotbarUI(); }
+            });
+            return s;
+        }
+
+        function updateHotbarUI() {
+            document.querySelectorAll('.slot[data-index]').forEach(s => {
+                let index = parseInt(s.dataset.index);
+                if (index === activeSlot && s.parentElement.id === 'hotbar') s.classList.add('active'); 
+                else s.classList.remove('active');
+                
+                const item = inventory[index];
+                const img = s.querySelector('img'); const cnt = s.querySelector('.count');
+                
+                if (item && item.type !== null && item.count > 0) {
+                    img.src = blockIcons[item.type] || ''; img.style.display = 'block';
+                    cnt.innerText = item.count > 1 ? item.count : '';
+                } else {
+                    if(item) item.type = null; img.style.display = 'none'; cnt.innerText = '';
+                }
+            });
+        }
+
+        function addToInventory(type) {
+            let slot = inventory.find(s => s.type === type && s.count < 64);
+            if (slot) { slot.count++; } else { let empty = inventory.find(s => s.type === null); if (empty) { empty.type = type; empty.count = 1; } }
+            updateHotbarUI();
+        }
+
+        function toggleInventory() {
+            isInventoryOpen = !isInventoryOpen;
+            const overlay = document.getElementById('inv-overlay');
+            if (isInventoryOpen) {
+                overlay.style.display = 'flex';
+                controlsEnabled = false;
+                if(!isMobile && document.pointerLockElement) document.exitPointerLock();
+                switchInvMode(gameMode);
+            } else {
+                overlay.style.display = 'none';
+                controlsEnabled = true;
+                if(!isMobile) document.body.requestPointerLock();
+            }
+        }
+
+        function switchInvMode(mode) {
+            document.getElementById('inv-survival').style.display = mode === 'survival' ? 'block' : 'none';
+            document.getElementById('inv-creative').style.display = mode === 'creative' ? 'block' : 'none';
+        }
+
+        document.getElementById('inv-close-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (isInventoryOpen) toggleInventory();
+        });
+
+        function initEngine(skipWorldGen = false) {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.body.appendChild(renderer.domElement);
+            voxelsGroup = new THREE.Group(); scene.add(voxelsGroup);
+
+            const outlineGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
+            targetHighlight = new THREE.LineSegments(outlineGeo, new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 2 }));
+            targetHighlight.visible = false; scene.add(targetHighlight);
+
+            breakHighlight = new THREE.Mesh(new THREE.BoxGeometry(1.005, 1.005, 1.005), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, alphaTest: 0.1 }));
+            breakHighlight.visible = false; scene.add(breakHighlight); crackTextures = buildCrackTextures();
+
+            skyPivot = new THREE.Group(); skyPivot.position.set(WORLD_SIZE / 2, 0, WORLD_SIZE / 2); scene.add(skyPivot);
+            const sunMesh = new THREE.Mesh(new THREE.PlaneGeometry(35, 35), new THREE.MeshBasicMaterial({ color: 0xfff5b5, fog: false, side: THREE.DoubleSide }));
+            sunMesh.position.set(180, 0, 0); sunMesh.rotation.y = -Math.PI / 2; skyPivot.add(sunMesh);
+            const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(25, 25), new THREE.MeshBasicMaterial({ color: 0xdddddd, fog: false, side: THREE.DoubleSide }));
+            moonMesh.position.set(-180, 0, 0); moonMesh.rotation.y = Math.PI / 2; skyPivot.add(moonMesh);
+
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.6); scene.add(ambientLight);
+            sunLight = new THREE.DirectionalLight(0xffeedd, 1.2); sunLight.position.set(170, 0, 0); sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048; sunLight.shadow.mapSize.height = 2048;
+            const d = WORLD_SIZE * 0.8; sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d; sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 400; sunLight.shadow.bias = -0.0005; 
+            sunLight.shadow.camera.layers.enableAll(); 
+            skyPivot.add(sunLight);
+            
+            scene.fog = new THREE.FogExp2(0x78a7ff, 0.015);
+
+            initMaterials();
+            initInventoryUI();
+            if (!skipWorldGen) { buildVolumetricWorld(); }
+            buildClouds(); renderAllChunks(); buildPlayer(); 
+            initUIPlayer();
+
+            uiLayer.style.display = 'none'; ingameUI.style.display = 'block'; hotbarEl.style.display = 'flex';
+            setupControls();
+            lastTime = performance.now(); animate();
+        }
+
+        function buildClouds() {
+            const cloudGeo = new THREE.BoxGeometry(4, 2, 4);
+            const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, fog: true });
+            cloudPositions = [];
+            for(let x = -WORLD_SIZE; x < WORLD_SIZE * 2; x += 4) {
+                for(let z = -WORLD_SIZE; z < WORLD_SIZE * 2; z += 4) {
+                    let noise = simplex.noise2D(x / 80, z / 80); 
+                    if (noise > 0.3) cloudPositions.push({x: x, y: WORLD_HEIGHT + 16, z: z});
+                }
+            }
+            if (cloudPositions.length > 0) {
+                cloudMesh = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudPositions.length);
+                const dummy = new THREE.Object3D();
+                cloudPositions.forEach((pos, i) => { 
+                    dummy.position.set(pos.x, pos.y, pos.z); 
+                    dummy.updateMatrix(); 
+                    cloudMesh.setMatrixAt(i, dummy.matrix); 
+                });
+                scene.add(cloudMesh);
+            }
+        }
+
+        function buildVolumetricWorld() {
+            for (let x = 0; x < WORLD_SIZE; x++) {
+                for (let z = 0; z < WORLD_SIZE; z++) {
+                    let elevationNoise = simplex.noise2D(x / 100, z / 100); 
+                    let continental = elevationNoise > 0 ? elevationNoise * 20 : elevationNoise * 8;
+                    let roughness = simplex.noise2D(x / 30, z / 30) * 4; 
+                    let baseHeight = Math.floor(32 + continental + roughness);
+                    
+                    for (let y = 0; y < WORLD_HEIGHT; y++) {
+                        if (y === 0) { setVoxel(x, y, z, VOXEL.BEDROCK); continue; }
+                        let densityNoise = simplex.noise3D(x / 40, y / 30, z / 40) * 10; 
+                        let density = (baseHeight - y) + densityNoise;
+                        
+                        if (density > 0) {
+                            let caveWorm = Math.abs(simplex.noise3D(x / 22, y / 22, z / 22)); 
+                            let caveCheese = simplex.noise3D(x / 25 + 200, y / 25 + 200, z / 25 + 200);
+                            
+                            let isUnderground = y < (baseHeight - 4) && y < (WATER_LEVEL - 3); 
+                            let isCave = isUnderground && (caveWorm < 0.05 || caveCheese > 0.6);
+                            
+                            if (isCave) setVoxel(x, y, z, VOXEL.AIR); 
+                            else setVoxel(x, y, z, y < 15 ? VOXEL.DEEPSLATE : VOXEL.STONE);
+                        } else { 
+                            if (y <= WATER_LEVEL) setVoxel(x, y, z, VOXEL.WATER); 
+                            else setVoxel(x, y, z, VOXEL.AIR); 
+                        }
+                    }
+                }
+            }
+
+            for (let x = 0; x < WORLD_SIZE; x++) {
+                for (let z = 0; z < WORLD_SIZE; z++) {
+                    let temperature = simplex.noise2D(x / 120, z / 120); 
+                    let humidity = simplex.noise2D(x / 120 + 500, z / 120 + 500); 
+                    let biome = 'plains'; 
+                    if (temperature < -0.2) biome = 'tundra'; 
+                    else if (temperature > 0.3 && humidity < 0.0) biome = 'desert'; 
+                    else if (temperature > 0.1 && humidity > 0.2) biome = 'jungle';
+                    
+                    let depth = -1;
+                    for (let y = WORLD_HEIGHT - 1; y > 0; y--) {
+                        let block = getVoxel(x, y, z);
+                        if (block === VOXEL.AIR || block === VOXEL.WATER || block === VOXEL.WATER_OCEAN) { 
+                            depth = -1; 
+                            continue; 
+                        }
+                        if (block === VOXEL.STONE || block === VOXEL.DEEPSLATE) {
+                            depth++;
+                            let isBeachOrSubmerged = (y <= WATER_LEVEL + 2);
+                            if (isBeachOrSubmerged || biome === 'desert') {
+                                if (depth < 4) setVoxel(x, y, z, VOXEL.SAND);
+                            } else if (depth === 0) {
+                                if (biome === 'tundra') setVoxel(x, y, z, VOXEL.SNOW); 
+                                else if (biome === 'jungle') setVoxel(x, y, z, VOXEL.MUD); 
+                                else setVoxel(x, y, z, VOXEL.GRASS);
+                                
+                                if (y > WATER_LEVEL + 2 && y < WORLD_HEIGHT - 10) {
+                                    if (biome === 'jungle' && Math.random() < 0.02) generateTree(x, y+1, z, VOXEL.WOOD, VOXEL.LEAVES, 6, 10); 
+                                    else if (biome === 'tundra' && Math.random() < 0.015) generateTree(x, y+1, z, VOXEL.WOOD_SPRUCE, VOXEL.PINE_LEAVES, 5, 8, true); 
+                                    else if (biome === 'plains' && Math.random() < 0.012) generateTree(x, y+1, z, VOXEL.WOOD, VOXEL.LEAVES, 4, 6);
+                                }
+                            } else if (depth < 3) {
+                                if (biome === 'jungle') setVoxel(x, y, z, VOXEL.MUD); 
+                                else setVoxel(x, y, z, VOXEL.DIRT);
+                            }
+                            if (biome === 'desert' && depth === 0 && y > WATER_LEVEL + 2 && Math.random() < 0.008) {
+                                generateCactus(x, y+1, z);
+                            }
+                        }
+                    }
+                }
+            }
+
+            for(let i=0; i<800; i++) {
+                let x = Math.floor(Math.random() * WORLD_SIZE); let z = Math.floor(Math.random() * WORLD_SIZE); let y = Math.floor(Math.random() * WORLD_HEIGHT);
+                let current = getVoxel(x, y, z);
+                if (current === VOXEL.STONE || current === VOXEL.DEEPSLATE) {
+                    let type = VOXEL.COAL; if(y < 14) type = VOXEL.DIAMOND; else if(y < 30) type = VOXEL.GOLD; else if(y < 45) type = VOXEL.IRON;
+                    let veinSize = Math.floor(Math.random() * 4) + 3;
+                    for(let v=0; v<veinSize; v++) {
+                        let vx = x + Math.floor(Math.random()*3)-1, vy = y + Math.floor(Math.random()*3)-1, vz = z + Math.floor(Math.random()*3)-1;
+                        let tgt = getVoxel(vx, vy, vz); if (tgt === VOXEL.STONE || tgt === VOXEL.DEEPSLATE) setVoxel(vx, vy, vz, type);
+                    }
+                }
+            }
+        }
+
+        function generateCactus(x, y, z) { let h = Math.floor(Math.random() * 3) + 2; for (let ty = 0; ty < h; ty++) setVoxel(x, y + ty, z, VOXEL.CACTUS); }
+        function generateTree(x, y, z, woodType, leafType, minH, maxH, isPine = false) {
+            let treeHeight = Math.floor(Math.random() * (maxH - minH + 1)) + minH;
+            for(let ty = 0; ty < treeHeight; ty++) setVoxel(x, y + ty, z, woodType);
+            if(isPine) {
+                for (let ty = 1; ty <= treeHeight + 1; ty++) {
+                    let radius = (ty <= treeHeight - 2) ? ((ty % 2 === 0) ? 2 : 1) : ((ty === treeHeight + 1) ? 0 : 1);
+                    for(let lx = -radius; lx <= radius; lx++) for(let lz = -radius; lz <= radius; lz++) {
+                        if (radius === 2 && Math.abs(lx) === 2 && Math.abs(lz) === 2) continue; if (lx === 0 && lz === 0 && ty < treeHeight) continue;
+                        if (getVoxel(x + lx, y + ty, z + lz) === VOXEL.AIR) setVoxel(x + lx, y + ty, z + lz, leafType);
+                    }
+                }
+            } else {
+                let topY = y + treeHeight - 1;
+                for(let lx = -2; lx <= 2; lx++) for(let ly = -2; ly <= 2; ly++) for(let lz = -2; lz <= 2; lz++) {
+                    if (Math.abs(lx) + Math.abs(ly) + Math.abs(lz) <= 3 && (lx !== 0 || lz !== 0 || ly > 0)) {
+                        if (getVoxel(x + lx, topY + ly, z + lz) === VOXEL.AIR) setVoxel(x + lx, topY + ly, z + lz, leafType);
+                    }
+                }
+            }
+        }
+
+        function updateChunkAt(bx, bz) {
+            let cx = Math.floor(bx / CHUNK_SIZE); let cz = Math.floor(bz / CHUNK_SIZE); buildChunkMesh(cx, cz); 
+            if (bx % CHUNK_SIZE === 0 && cx > 0) buildChunkMesh(cx - 1, cz); if (bx % CHUNK_SIZE === CHUNK_SIZE - 1 && cx < WORLD_CHUNKS - 1) buildChunkMesh(cx + 1, cz);
+            if (bz % CHUNK_SIZE === 0 && cz > 0) buildChunkMesh(cx, cz - 1); if (bz % CHUNK_SIZE === CHUNK_SIZE - 1 && cz < WORLD_CHUNKS - 1) buildChunkMesh(cx, cz + 1);
+        }
+
+        function renderAllChunks() { for(let cx = 0; cx < WORLD_CHUNKS; cx++) { for(let cz = 0; cz < WORLD_CHUNKS; cz++) { buildChunkMesh(cx, cz); } } }
+
+        function buildChunkMesh(cx, cz) {
+            const key = `${cx},${cz}`;
+            if (chunkMeshes[key]) { voxelsGroup.remove(chunkMeshes[key]); chunkMeshes[key].children.forEach(mesh => mesh.dispose()); }
+            const group = new THREE.Group(); const arrays = {}; for(let k in VOXEL) arrays[VOXEL[k]] = [];
+            const startX = cx * CHUNK_SIZE; const startZ = cz * CHUNK_SIZE;
+            for (let x = startX; x < startX + CHUNK_SIZE; x++) {
+                for (let y = 0; y < WORLD_HEIGHT; y++) {
+                    for (let z = startZ; z < startZ + CHUNK_SIZE; z++) {
+                        let type = getVoxel(x, y, z); if (type === VOXEL.AIR) continue;
+                        let isVisible = false;
+                        if (type === VOXEL.WATER || type === VOXEL.WATER_OCEAN) {
+                            let topType = getVoxel(x, y + 1, z); 
+                            let posX = getVoxel(x + 1, y, z), negX = getVoxel(x - 1, y, z);
+                            let posZ = getVoxel(x, y, z + 1), negZ = getVoxel(x, y, z - 1);
+                            if (topType === VOXEL.AIR || posX === VOXEL.AIR || negX === VOXEL.AIR || posZ === VOXEL.AIR || negZ === VOXEL.AIR || isTransparent[topType]) {
+                                isVisible = true;
+                            }
+                        } else if (type === VOXEL.ICE) {
+                            let topType = getVoxel(x, y + 1, z); if (topType === VOXEL.AIR || topType === VOXEL.LEAVES || topType === VOXEL.PINE_LEAVES) isVisible = true;
+                        } else {
+                            if (isTransparent[getVoxel(x+1, y, z)] || isTransparent[getVoxel(x-1, y, z)] || isTransparent[getVoxel(x, y+1, z)] || isTransparent[getVoxel(x, y-1, z)] || isTransparent[getVoxel(x, y, z+1)] || isTransparent[getVoxel(x, y, z-1)]) isVisible = true;
+                        }
+                        if (isVisible) arrays[type].push({x,y,z});
+                    }
+                }
+            }
+
+            for(let type in arrays) {
+                let arr = arrays[type]; if(arr.length === 0) continue; let mat = blockMaterials[type]; if(!mat) continue;
+                let isWater = (type == VOXEL.WATER || type == VOXEL.WATER_OCEAN || type == VOXEL.ICE); let castShadow = !isWater && type != VOXEL.LEAVES && type != VOXEL.PINE_LEAVES;
+                const mesh = new THREE.InstancedMesh(blockGeometry, mat, arr.length); mesh.castShadow = castShadow; mesh.receiveShadow = true; mesh.userData.isWater = isWater;
+                const dummy = new THREE.Object3D(); arr.forEach((p, i) => { dummy.position.set(p.x, p.y, p.z); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); }); group.add(mesh);
+            }
+            chunkMeshes[key] = group; voxelsGroup.add(group);
+        }
+
+        function simulateWaterFlow(startX, startY, startZ) {
+            let affectedChunks = new Set();
+            function markChunk(x, z) { affectedChunks.add(`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`); }
+
+            let queue = [{x: startX, y: startY, z: startZ, dist: 0}];
+            let visited = new Set();
+
+            const neighbors = [ {dx: 1, dy: 0, dz: 0}, {dx: -1, dy: 0, dz: 0}, {dx: 0, dy: 0, dz: 1}, {dx: 0, dy: 0, dz: -1}, {dx: 0, dy: 1, dz: 0}, {dx: 0, dy: -1, dz: 0} ];
+
+            neighbors.forEach(n => {
+                let nx = startX + n.dx, ny = startY + n.dy, nz = startZ + n.dz;
+                let v = getVoxel(nx, ny, nz);
+                if (v === VOXEL.WATER || v === VOXEL.WATER_OCEAN) queue.push({x: nx, y: ny, z: nz, dist: 0});
+            });
+
+            while(queue.length > 0) {
+                let curr = queue.shift();
+                if (curr.dist > 4) continue; 
+
+                let key = `${curr.x},${curr.y},${curr.z}`;
+                if (visited.has(key)) continue; visited.add(key);
+
+                let {x, y, z, dist} = curr; let block = getVoxel(x, y, z);
+
+                if (block === VOXEL.AIR) {
+                    let adjacentWaterCount = 0;
+                    neighbors.forEach(n => {
+                        if (n.dy >= 0) { 
+                            let nb = getVoxel(x + n.dx, y + n.dy, z + n.dz);
+                            if (nb === VOXEL.WATER || nb === VOXEL.WATER_OCEAN) adjacentWaterCount++;
+                        }
+                    });
+
+                    if (y <= WATER_LEVEL || adjacentWaterCount >= 2) {
+                        setVoxel(x, y, z, VOXEL.WATER);
+                        markChunk(x, z);
+                        neighbors.forEach(n => {
+                            if (n.dy === 0) queue.push({x: x + n.dx, y: y, z: z + n.dz, dist: dist + 1});
+                            if (n.dy === -1) queue.push({x: x, y: y - 1, z: z, dist: 0});
+                        });
+                    }
+                } 
+                else if (block === VOXEL.WATER || block === VOXEL.WATER_OCEAN) {
+                    if (y > 1 && getVoxel(x, y - 1, z) === VOXEL.AIR) {
+                        setVoxel(x, y - 1, z, VOXEL.WATER);
+                        markChunk(x, z);
+                        queue.push({x: x, y: y - 1, z: z, dist: 0});
+                    } 
+                    
+                    let blockBelow = getVoxel(x, y - 1, z);
+                    if (blockBelow !== VOXEL.AIR) {
+                        const horiz = [{dx: 1, dz: 0}, {dx: -1, dz: 0}, {dx: 0, dz: 1}, {dx: 0, dz: -1}];
+                        horiz.forEach(h => {
+                            if (getVoxel(x + h.dx, y, z + h.dz) === VOXEL.AIR) {
+                                setVoxel(x + h.dx, y, z + h.dz, VOXEL.WATER);
+                                markChunk(x + h.dx, z + h.dz);
+                                queue.push({x: x + h.dx, y: y, z: z + h.dz, dist: dist + 1});
+                            }
+                        });
+                    }
+                }
+            }
+
+            affectedChunks.forEach(chunkKey => {
+                let [cx, cz] = chunkKey.split(',').map(Number);
+                buildChunkMesh(cx, cz);
+            });
+        }
+
+        function scoopWater(hitX, hitY, hitZ) {
+            let targetY = hitY;
+            while (targetY < WORLD_HEIGHT && (getVoxel(hitX, targetY + 1, hitZ) === VOXEL.WATER || getVoxel(hitX, targetY + 1, hitZ) === VOXEL.WATER_OCEAN)) targetY++;
+            setVoxel(hitX, targetY, hitZ, VOXEL.AIR); updateChunkAt(hitX, hitZ); simulateWaterFlow(hitX, targetY, hitZ);
+        }
+
+        function spawnDroppedItem(pos, material, type, isRemote = false, netId = null) {
+            if (!material) material = blockMaterials[type];
+            const item = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), material);
+            item.position.copy(pos);
+            item.userData = { velocity: new THREE.Vector3((Math.random() - 0.5) * 1.5, 3.5, (Math.random() - 0.5) * 1.5), type: type };
+            // Every dropped item gets a network-wide unique id so a pickup on one device can
+            // tell every other device which specific item to remove. Without this, each device
+            // only ever removed items from its own local proximity check, so a picked-up item
+            // kept spinning/rendering forever on every other connected device.
+            let id = netId || `${(window.networkManager && window.networkManager.myId) || 'local'}-${Date.now()}-${Math.floor(Math.random()*1e6)}`;
+            scene.add(item); droppedItems.push({ mesh: item, life: 0, type: type, netId: id });
+            
+            if (window.networkManager && !isRemote) {
+                window.networkManager.sendData({ type: 'drop', pos: pos.toArray(), t: type, id });
+            }
+        }
+
+        function triggerPlaceBlock() {
+            if (currentPlacePos && inventory[activeSlot].type !== null && inventory[activeSlot].count > 0) {
+                let px = currentPlacePos.x, py = currentPlacePos.y, pz = currentPlacePos.z;
+                if (py >= WORLD_HEIGHT || py < 0 || px < 0 || px >= WORLD_SIZE || pz < 0 || pz >= WORLD_SIZE) return;
+                
+                let placeType = inventory[activeSlot].type;
+
+                if (placeType === VOXEL.WATER_BUCKET) {
+                    if (!checkPlayerInBlock(px, py, pz)) {
+                        setVoxel(px, py, pz, VOXEL.WATER);
+                        if (inventory[activeSlot].count === 1) inventory[activeSlot].type = VOXEL.BUCKET;
+                        else { inventory[activeSlot].count--; addToInventory(VOXEL.BUCKET); }
+                        updateHotbarUI(); updateChunkAt(px, pz); simulateWaterFlow(px, py, pz);
+                    }
+                } else if (placeType === VOXEL.BUCKET) {
+                    // Empty buckets cannot be placed down
+                } else {
+                    if (!checkPlayerInBlock(px, py, pz)) {
+                        setVoxel(px, py, pz, placeType);
+                        inventory[activeSlot].count--;
+                        if (inventory[activeSlot].count <= 0) inventory[activeSlot].type = null;
+                        updateHotbarUI(); updateChunkAt(px, pz);
+                    }
+                }
+            }
+        }
+
+        autoJumpToggle.addEventListener('change', e => autoJumpEnabled = e.target.checked);
+        desktopJoyToggle.addEventListener('change', e => { if(isMobile) { isDesktopJoystickEnabled = e.target.checked; mobileControls.style.display = isDesktopJoystickEnabled ? 'block' : 'none'; } });
+        autoJoyToggle.addEventListener('change', e => {
+            isAutoJoystick = e.target.checked;
+            if (isAutoJoystick) { joyBase.style.display = 'none'; leftTouchZone.style.display = 'block'; } 
+            else { joyBase.style.display = 'block'; joyBase.style.bottom = '40px'; joyBase.style.left = '40px'; joyBase.style.top = 'auto'; leftTouchZone.style.display = 'none'; }
+        });
+        
+        settingsBtn.addEventListener('click', () => { 
+            if (!isMobile && document.pointerLockElement) document.exitPointerLock(); 
+            controlsEnabled = false; settingsModal.style.display = 'block'; mobileControls.style.pointerEvents = 'none'; 
+        });
+        closeSettingsBtn.addEventListener('click', () => { 
+            settingsModal.style.display = 'none'; controlsEnabled = true; mobileControls.style.pointerEvents = 'none'; 
+            if (!isMobile) document.body.requestPointerLock(); 
+        });
+
+        mobileInvBtn.addEventListener('click', toggleInventory);
+        mobilePerspectiveBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (controlsEnabled) { cameraMode = (cameraMode + 1) % 3; updatePerspective(); } });
+
+        const move = { forward: false, backward: false, left: false, right: false, jump: false }, joyDelta = { x: 0, y: 0 }; 
+        const velocity = new THREE.Vector3(), direction = new THREE.Vector3(); let isGrounded = false;
+
+        function setupControls() {
+            controlsEnabled = true;
+            document.addEventListener('contextmenu', e => e.preventDefault());
+            
+            if(!isMobile) {
+                document.body.addEventListener('click', e => { 
+                    if(uiLayer.style.display === 'none' && !e.target.closest('#hotbar') && !e.target.closest('#inv-overlay') && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'INPUT' && settingsModal.style.display !== 'block') {
+                        if (!isInventoryOpen) document.body.requestPointerLock(); 
+                    }
+                });
+                document.addEventListener('pointerlockchange', () => { 
+                    controlsEnabled = document.pointerLockElement === document.body && !isInventoryOpen; 
+                    if(!controlsEnabled) isBreaking = false; 
+                });
+            }
+
+            document.addEventListener('mousedown', e => { 
+                if (controlsEnabled && !isMobile && document.pointerLockElement === document.body) {
+                    if (e.button === 0) { isBreaking = true; triggerAttackSwing(); } if (e.button === 2) triggerPlaceBlock();
+                }
+            });
+            document.addEventListener('mouseup', e => { if (!isMobile && e.button === 0) isBreaking = false; });
+
+            document.addEventListener('touchstart', e => { 
+                if (!controlsEnabled || !isMobile || isInventoryOpen) return;
+                const touch = e.touches[0];
+                if (e.target.closest('#mobile-controls') || e.target.closest('#hotbar') || e.target.closest('#ingame-ui') || e.target.closest('#settings-modal')) return;
+                mobileTouchPos = { x: touch.clientX, y: touch.clientY }; 
+                mobileTouchStartPos = { x: touch.clientX, y: touch.clientY }; 
+                mobileTouchTime = performance.now(); isTap = true;
+                breakTimeout = setTimeout(() => { if (isTap) { isBreaking = true; isTap = false; triggerAttackSwing(); } }, 250); 
+            }, { passive: true });
+
+            document.addEventListener('touchmove', e => {
+                if (!isMobile || !mobileTouchPos || isInventoryOpen) return;
+                const touch = e.touches[0]; mobileTouchPos = { x: touch.clientX, y: touch.clientY };
+                const dx = touch.clientX - mobileTouchStartPos.x, dy = touch.clientY - mobileTouchStartPos.y;
+                if (Math.sqrt(dx * dx + dy * dy) > 15) { isBreaking = false; isTap = false; clearTimeout(breakTimeout); }
+            }, { passive: true });
+
+            document.addEventListener('touchend', e => { 
+                if(isMobile) {
+                    clearTimeout(breakTimeout);
+                    if (isTap && performance.now() - mobileTouchTime < 250) {
+                        const touchNDC = new THREE.Vector2((mobileTouchStartPos.x / window.innerWidth) * 2 - 1, -(mobileTouchStartPos.y / window.innerHeight) * 2 + 1);
+                        const touchRaycaster = new THREE.Raycaster(); touchRaycaster.setFromCamera(touchNDC, camera);
+                        let rPos = touchRaycaster.ray.origin, rDir = touchRaycaster.ray.direction;
+                        let prevBx = Math.floor(rPos.x), prevBy = Math.floor(rPos.y), prevBz = Math.floor(rPos.z);
+                        let isHoldingBucket = (inventory[activeSlot]?.type === VOXEL.BUCKET);
+                        let hit = false;
+                        
+                        for (let d = 0; d <= 6; d += 0.1) {
+                            let px = rPos.x + rDir.x * d, py = rPos.y + rDir.y * d, pz = rPos.z + rDir.z * d;
+                            let bx = Math.round(px), by = Math.round(py), bz = Math.round(pz);
+                            let v = getVoxel(bx, by, bz);
+                            if (v !== VOXEL.AIR) {
+                                if ((v === VOXEL.WATER || v === VOXEL.WATER_OCEAN) && !isHoldingBucket) continue;
+                                hit = true; break;
+                            }
+                            prevBx = bx; prevBy = by; prevBz = bz;
+                        }
+                        
+                        if(hit) { currentPlacePos = { x: prevBx, y: prevBy, z: prevBz }; triggerPlaceBlock(); }
+                    }
+                    mobileTouchPos = null; isBreaking = false; isTap = false;
+                } 
+            });
+            document.addEventListener('touchcancel', () => { 
+                if(isMobile) { clearTimeout(breakTimeout); mobileTouchPos = null; isBreaking = false; isTap = false; } 
+            });
+
+            document.addEventListener('keydown', e => {
+                if(e.code === 'Tab') { e.preventDefault(); if(uiLayer.style.display === 'none') toggleInventory(); return; }
+                if(e.key >= '1' && e.key <= '9' && e.target.tagName !== 'INPUT') { activeSlot = parseInt(e.key) - 1; updateHotbarUI(); }
+                handleKey(e.code, true);
+            });
+            document.addEventListener('keyup', e => handleKey(e.code, false));
+
+            function handleKey(code, isDown) {
+                if(code === 'KeyW' || code === 'ArrowUp') move.forward = isDown;
+                if(code === 'KeyA' || code === 'ArrowLeft') move.left = isDown;
+                if(code === 'KeyS' || code === 'ArrowDown') move.backward = isDown;
+                if(code === 'KeyD' || code === 'ArrowRight') move.right = isDown;
+                if(code === 'Space' && isDown) move.jump = true;
+                if(code === 'KeyV' && isDown && controlsEnabled) { cameraMode = (cameraMode + 1) % 3; updatePerspective(); }
+            }
+
+            let joyPointerId = null, lookPointerId = null, joyOrigin = { x: 0, y: 0 }, lastLookPos = { x: 0, y: 0 };
+            function getJoyCenter() { const rect = joyBase.getBoundingClientRect(); return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }; }
+            function applyLookRotation(e) {
+                const deltaX = e.clientX - lastLookPos.x, deltaY = e.clientY - lastLookPos.y, invert = (cameraMode === 2) ? -1 : 1;
+                const sens = document.pointerLockElement ? 0.002 : 0.005; 
+                let moveX = document.pointerLockElement ? e.movementX : deltaX, moveY = document.pointerLockElement ? e.movementY : deltaY;
+                playerObj.rotation.y -= (moveX * sens) * invert; cameraPivot.rotation.x -= (moveY * sens) * invert;
+                cameraPivot.rotation.x = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, cameraPivot.rotation.x));
+                headPivot.rotation.x = cameraPivot.rotation.x; lastLookPos = { x: e.clientX, y: e.clientY };
+            }
+            document.addEventListener('mousemove', e => { if (controlsEnabled && document.pointerLockElement === document.body) applyLookRotation(e); });
+
+            jumpBtn.addEventListener('pointerdown', e => { if (controlsEnabled) move.jump = true; jumpBtn.style.background = 'rgba(255,255,255,0.4)'; jumpBtn.setPointerCapture(e.pointerId); });
+            jumpBtn.addEventListener('pointerup', e => { jumpBtn.style.background = 'rgba(200, 200, 200, 0.8)'; jumpBtn.releasePointerCapture(e.pointerId); });
+            
+            joyBase.addEventListener('pointerdown', e => { if (!controlsEnabled || isAutoJoystick) return; joyPointerId = e.pointerId; joyBase.setPointerCapture(joyPointerId); joyOrigin = getJoyCenter(); updateJoyStick(e); });
+            leftTouchZone.addEventListener('pointerdown', e => {
+                if (!controlsEnabled || !isAutoJoystick) return; joyPointerId = e.pointerId; leftTouchZone.setPointerCapture(joyPointerId);
+                joyBase.style.display = 'block'; joyBase.style.bottom = 'auto'; joyBase.style.left = `${e.clientX - 60}px`; joyBase.style.top = `${e.clientY - 60}px`;
+                joyOrigin = { x: e.clientX, y: e.clientY }; updateJoyStick(e);
+            });
+
+            document.addEventListener('pointerdown', e => {
+                if (!isMobile && controlsEnabled && !isInventoryOpen && document.pointerLockElement !== document.body && e.target.id === 'ui-layer') {
+                     document.body.requestPointerLock();
+                }
+            });
+
+            document.addEventListener('pointerup', e => {
+                if (joyPointerId === e.pointerId) {
+                    joyPointerId = null; joyStick.style.transform = `translate(-50%, -50%)`; 
+                    joyDelta.x = 0; joyDelta.y = 0; 
+                    move.forward = false; move.backward = false; move.left = false; move.right = false;
+                    if (isAutoJoystick) leftTouchZone.releasePointerCapture(e.pointerId); 
+                    else joyBase.releasePointerCapture(e.pointerId);
+                }
+            });
+
+            document.addEventListener('pointermove', e => { 
+                if (joyPointerId === e.pointerId) updateJoyStick(e); 
+            });
+        }
+
+        function updateJoyStick(e) {
+            let dx = e.clientX - joyOrigin.x, dy = e.clientY - joyOrigin.y;
+            let dist = Math.sqrt(dx * dx + dy * dy); let maxDist = 40;
+            if (dist > maxDist) { dx = (dx / dist) * maxDist; dy = (dy / dist) * maxDist; }
+            joyStick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            joyDelta.x = dx / maxDist; joyDelta.y = dy / maxDist;
+            move.forward = joyDelta.y < -0.2; move.backward = joyDelta.y > 0.2;
+            move.left = joyDelta.x < -0.2; move.right = joyDelta.x > 0.2;
+        }
+
+        let fallSpeed = 0, speed = 4.5, jumpPower = 8.5, gravity = 24.0;
+        function updatePhysics(delta) {
+            if (!playerObj) return;
+
+            direction.z = Number(move.forward) - Number(move.backward);
+            direction.x = Number(move.right) - Number(move.left);
+            if (isMobile && (joyDelta.x !== 0 || joyDelta.y !== 0)) {
+                direction.x = joyDelta.x;
+                direction.z = -joyDelta.y;
+            }
+            if (direction.lengthSq() > 0) direction.normalize();
+
+            let moveXVel = 0, moveZVel = 0;
+            const isMoveInput = move.forward || move.backward || move.left || move.right || (isMobile && (joyDelta.x !== 0 || joyDelta.y !== 0));
+            if (isMoveInput) {
+                const yaw = playerObj.rotation.y;
+                const forwardX = -Math.sin(yaw), forwardZ = -Math.cos(yaw);
+                const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+                moveXVel = (forwardX * direction.z + rightX * direction.x) * speed;
+                moveZVel = (forwardZ * direction.z + rightZ * direction.x) * speed;
+            }
+            velocity.x = moveXVel; velocity.z = moveZVel;
+
+            let headVoxelChk = getVoxel(Math.floor(playerObj.position.x), Math.floor(playerObj.position.y + 1.2), Math.floor(playerObj.position.z));
+            let headInWaterChk = (headVoxelChk === VOXEL.WATER || headVoxelChk === VOXEL.WATER_OCEAN);
+            let bodyVoxel = getVoxel(playerObj.position.x, playerObj.position.y + 0.4, playerObj.position.z);
+            let bodyInWater = (bodyVoxel === VOXEL.WATER || bodyVoxel === VOXEL.WATER_OCEAN);
+            let inWater = headInWaterChk || bodyInWater;
+
+            let horizSpeed = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+
+            if (inWater) {
+                velocity.x *= 0.85; velocity.z *= 0.85;
+                if (velocity.y < -3.0) velocity.y += gravity * 0.4 * delta;
+                else { velocity.y -= gravity * 0.1 * delta; velocity.y = Math.max(velocity.y, -3.0); }
+                if (move.jump) { velocity.y += 18.0 * delta; velocity.y = Math.min(velocity.y, 4.5); }
+                if (isMoveInput) {
+                    let checkX = playerObj.position.x + (velocity.x * delta * 15);
+                    let checkZ = playerObj.position.z + (velocity.z * delta * 15);
+                    let checkY = playerObj.position.y;
+                    if (playerCollision(checkX, checkY, checkZ) && !playerCollision(checkX, checkY + 1.1, checkZ)) {
+                        velocity.y = Math.max(velocity.y, 5.0);
+                    }
+                }
+                isGrounded = false;
+            } else {
+                velocity.y -= gravity * delta;
+            }
+
+            if (move.jump && isGrounded && !inWater) {
+                velocity.y = jumpPower; isGrounded = false; move.jump = false;
+                if (window.networkManager) window.networkManager.sendJump();
+            }
+
+            if (autoJumpEnabled && isGrounded && !inWater && (Math.abs(velocity.x) > 0.1 || Math.abs(velocity.z) > 0.1)) {
+                let probeDist = 0.55;
+                let testX = playerObj.position.x + (velocity.x / speed) * probeDist;
+                let testZ = playerObj.position.z + (velocity.z / speed) * probeDist;
+                let footY = Math.floor(playerObj.position.y);
+                if (isSolid(testX, footY, testZ) && !isSolid(testX, footY + 1, testZ) && !isSolid(testX, footY + 2, testZ)) {
+                    velocity.y = jumpPower; isGrounded = false;
+                }
+            }
+
+            playerObj.position.x += velocity.x * delta;
+            if (playerCollision(playerObj.position.x, playerObj.position.y, playerObj.position.z)) {
+                playerObj.position.x -= velocity.x * delta; velocity.x = 0;
+            }
+            playerObj.position.z += velocity.z * delta;
+            if (playerCollision(playerObj.position.x, playerObj.position.y, playerObj.position.z)) {
+                playerObj.position.z -= velocity.z * delta; velocity.z = 0;
+            }
+
+            let preMoveY = playerObj.position.y;
+            playerObj.position.y += velocity.y * delta;
+            if (!inWater) isGrounded = false;
+
+            if (playerCollision(playerObj.position.x, playerObj.position.y, playerObj.position.z)) {
+                if (velocity.y < 0) {
+                    isGrounded = true;
+                    // Standard swept collision resolve: preMoveY is known to be a valid
+                    // (non-colliding) position from the previous frame. Binary-search between
+                    // preMoveY (clear) and the new, colliding position to find the exact contact
+                    // height, instead of guessing a block index from a fractional Y (which
+                    // breaks for both small and large per-frame fall distances and caused the
+                    // feet to end up floating or sunk into the ground). This is frame-rate and
+                    // fall-speed independent and lands exactly on the surface every time.
+                    let lo = preMoveY, hi = playerObj.position.y;
+                    for (let i = 0; i < 12; i++) {
+                        let mid = (lo + hi) / 2;
+                        if (playerCollision(playerObj.position.x, mid, playerObj.position.z)) hi = mid;
+                        else lo = mid;
+                    }
+                    playerObj.position.y = lo + 0.001;
+                } else if (velocity.y > 0) {
+                    playerObj.position.y = preMoveY;
+                }
+                velocity.y = 0;
+            }
+
+            playerObj.position.x = Math.max(1, Math.min(WORLD_SIZE - 1, playerObj.position.x));
+            playerObj.position.z = Math.max(1, Math.min(WORLD_SIZE - 1, playerObj.position.z));
+            if (playerObj.position.y < 0) playerObj.position.set(WORLD_SIZE / 2, WORLD_HEIGHT, WORLD_SIZE / 2);
+
+            fallSpeed = velocity.y;
+
+            // --- FLUID ANIMATION STATE MACHINE (ported) ---
+            let targetModelRotX = 0;
+            let targetModelPosY = 0;
+            let targetArmLX = 0, targetArmRX = 0, targetArmLZ = 0, targetArmRZ = 0;
+            let targetLegLX = 0, targetLegRX = 0, targetLegLZ = 0, targetLegRZ = 0;
+            let tSpeed = 10.0;
+
+            if (inWater) {
+                if (horizSpeed > 0.1) {
+                    targetModelRotX = Math.PI / 2;
+                    targetModelPosY = 0.5;
+                    swimTime += delta * 8.0;
+                    targetArmLX = Math.PI / 2 + Math.sin(swimTime) * 1.1;
+                    targetArmRX = Math.PI / 2 + Math.sin(swimTime + Math.PI) * 1.1;
+                    targetArmLZ = Math.cos(swimTime) * 0.3;
+                    targetArmRZ = -Math.cos(swimTime + Math.PI) * 0.3;
+                    targetLegLX = Math.sin(swimTime * 2.0) * 0.5;
+                    targetLegRX = -Math.sin(swimTime * 2.0) * 0.5;
+                    headPivot.rotation.x = -Math.PI / 3;
+                } else {
+                    walkTime += delta * 3.0;
+                    let tread = Math.sin(walkTime) * 0.2;
+                    targetArmLX = tread; targetArmRX = -tread;
+                    targetLegLX = -tread; targetLegRX = tread;
+                    targetArmLZ = 0.15; targetArmRZ = -0.15;
+                    headPivot.rotation.x = cameraPivot.rotation.x;
+                }
+            } else if (!isGrounded) {
+                targetArmLX = 0.25; targetArmRX = 0.25;
+                targetArmLZ = 0.35; targetArmRZ = -0.35;
+                targetLegLX = -0.35; targetLegRX = 0.25;
+                targetLegLZ = 0.08; targetLegRZ = -0.08;
+
+                if (fallSpeed > 0) {
+                    targetLegLX = -0.45; targetLegRX = 0.30;
+                    targetArmLX = 0.40; targetArmRX = 0.40;
+                }
+
+                if (horizSpeed > 0.5) {
+                    airTime += delta * 10;
+                    let airSwing = Math.sin(airTime) * 0.25;
+                    targetArmLX += airSwing; targetArmRX -= airSwing;
+                    targetLegLX -= airSwing; targetLegRX += airSwing;
+                } else {
+                    airTime = 0;
+                }
+                headPivot.rotation.x = cameraPivot.rotation.x;
+                tSpeed = 9.0;
+            } else if (horizSpeed > 0.5) {
+                airTime = 0;
+                walkTime += delta * horizSpeed * 2.2;
+                let swing = Math.sin(walkTime) * 0.7;
+                targetArmLX = swing; targetArmRX = -swing;
+                targetLegLX = -swing; targetLegRX = swing;
+                headPivot.rotation.x = cameraPivot.rotation.x;
+                tSpeed = 16.0;
+            } else {
+                walkTime = 0; airTime = 0;
+                headPivot.rotation.x = cameraPivot.rotation.x;
+            }
+
+            // --- ATTACK SWING OVERRIDE (right arm punches forward, Minecraft-style) ---
+            if (isAttacking) {
+                attackTime += delta;
+                let t = Math.min(1, attackTime / attackDuration);
+                let swingCurve = Math.sin(t * Math.PI);
+                targetArmRX = -1.35 * swingCurve + targetArmRX * (1 - swingCurve);
+                targetArmRZ = -0.15 * swingCurve;
+                if (t >= 1) { isAttacking = false; attackTime = 0; }
+            }
+
+            const lerpSpd = Math.min(1.0, delta * tSpeed);
+            playerModel.rotation.x += (targetModelRotX - playerModel.rotation.x) * lerpSpd;
+            playerModel.position.y += (targetModelPosY - playerModel.position.y) * lerpSpd;
+
+            let armLerp = isAttacking ? Math.min(1.0, delta * 22.0) : lerpSpd;
+            armLPivot.rotation.x += (targetArmLX - armLPivot.rotation.x) * lerpSpd;
+            armRPivot.rotation.x += (targetArmRX - armRPivot.rotation.x) * armLerp;
+            armLPivot.rotation.z += (targetArmLZ - armLPivot.rotation.z) * lerpSpd;
+            armRPivot.rotation.z += (targetArmRZ - armRPivot.rotation.z) * armLerp;
+
+            legLPivot.rotation.x += (targetLegLX - legLPivot.rotation.x) * lerpSpd;
+            legRPivot.rotation.x += (targetLegRX - legRPivot.rotation.x) * lerpSpd;
+            legLPivot.rotation.z += (targetLegLZ - legLPivot.rotation.z) * lerpSpd;
+            legRPivot.rotation.z += (targetLegRZ - legRPivot.rotation.z) * lerpSpd;
+
+            if (waterPondMaterialRef) waterPondMaterialRef.uniforms.uTime.value += delta;
+        }
+        
+        function processRaycast() {
+            if (!controlsEnabled && !isMobile) return;
+            currentHitPos = null; currentHitMat = null; currentHitType = null; currentPlacePos = null;
+            let rayDir = new THREE.Vector3(), rayPos = new THREE.Vector3();
+            if (isMobile && mobileTouchPos) {
+                const touchNDC = new THREE.Vector2((mobileTouchPos.x / window.innerWidth) * 2 - 1, -(mobileTouchPos.y / window.innerHeight) * 2 + 1);
+                const touchRaycaster = new THREE.Raycaster(); touchRaycaster.setFromCamera(touchNDC, camera);
+                rayPos.copy(touchRaycaster.ray.origin); rayDir.copy(touchRaycaster.ray.direction);
+            } else {
+                camera.getWorldDirection(rayDir); camera.getWorldPosition(rayPos);
+            }
+
+            let prevBx = Math.floor(rayPos.x), prevBy = Math.floor(rayPos.y), prevBz = Math.floor(rayPos.z);
+            let isHoldingBucket = (inventory[activeSlot]?.type === VOXEL.BUCKET);
+            let hit = false;
+
+            for (let d = 0; d <= 6; d += 0.1) {
+                let px = rayPos.x + rayDir.x * d, py = rayPos.y + rayDir.y * d, pz = rayPos.z + rayDir.z * d;
+                let bx = Math.round(px), by = Math.round(py), bz = Math.round(pz);
+                let v = getVoxel(bx, by, bz);
+                if (v !== VOXEL.AIR) {
+                    if ((v === VOXEL.WATER || v === VOXEL.WATER_OCEAN) && !isHoldingBucket) { prevBx = bx; prevBy = by; prevBz = bz; continue; }
+                    currentHitPos = { x: bx, y: by, z: bz };
+                    currentHitType = v;
+                    currentHitMat = blockMaterials[v];
+                    currentPlacePos = { x: prevBx, y: prevBy, z: prevBz };
+                    hit = true;
+                    break;
+                }
+                prevBx = bx; prevBy = by; prevBz = bz;
+            }
+
+            if (hit) {
+                targetHighlight.position.set(currentHitPos.x, currentHitPos.y, currentHitPos.z);
+                targetHighlight.visible = true;
+            } else {
+                targetHighlight.visible = false;
+                isBreaking = false; breakProgress = 0; breakHighlight.visible = false;
+            }
+        }
+        
+        function handleBreaking(delta) {
+            if (isBreaking && currentHitPos) {
+                if (!breakTarget || breakTarget.x !== currentHitPos.x || breakTarget.y !== currentHitPos.y || breakTarget.z !== currentHitPos.z) {
+                    breakTarget = { ...currentHitPos };
+                    breakProgress = 0;
+                }
+
+                let isWater = (currentHitType === VOXEL.WATER || currentHitType === VOXEL.WATER_OCEAN);
+                let reqTime = isWater ? 0.1 : (gameMode === 'creative' ? 0.01 : BREAK_TIME_REQUIRED);
+                breakProgress += delta;
+                let stage = Math.min(9, Math.floor((breakProgress / reqTime) * 10));
+
+                if (breakProgress < reqTime) {
+                    if (crackTextures[stage]) breakHighlight.material.map = crackTextures[stage];
+                    breakHighlight.material.needsUpdate = true;
+                    breakHighlight.position.set(currentHitPos.x, currentHitPos.y, currentHitPos.z);
+                    breakHighlight.visible = true;
+                } else {
+                    breakBlock();
+                }
+            } else {
+                breakProgress = 0; breakHighlight.visible = false; breakTarget = null;
+            }
+        }
+
+        function breakBlock() {
+            if (!currentHitPos) return;
+            let droppedType = currentHitType;
+            let hitX = currentHitPos.x, hitY = currentHitPos.y, hitZ = currentHitPos.z;
+
+            if (droppedType === VOXEL.WATER || droppedType === VOXEL.WATER_OCEAN) {
+                if (inventory[activeSlot]?.type === VOXEL.BUCKET) {
+                    if (inventory[activeSlot].count === 1) inventory[activeSlot].type = VOXEL.WATER_BUCKET;
+                    else { inventory[activeSlot].count--; addToInventory(VOXEL.WATER_BUCKET); }
+                    updateHotbarUI();
+                    scoopWater(hitX, hitY, hitZ);
+                }
+            } else if (droppedType !== VOXEL.BEDROCK) {
+                setVoxel(hitX, hitY, hitZ, VOXEL.AIR);
+                updateChunkAt(hitX, hitZ);
+                if (typeof simulateWaterFlow === 'function') simulateWaterFlow(hitX, hitY + 1, hitZ);
+                spawnDroppedItem(new THREE.Vector3(hitX + 0.5, hitY + 0.5, hitZ + 0.5), currentHitMat, droppedType);
+                if (window.networkManager) window.networkManager.sendVoxelUpdate(hitX, hitY, hitZ, VOXEL.AIR);
+            }
+
+            breakTarget = null; breakProgress = 0; breakHighlight.visible = false; isBreaking = false;
+        }
+
+        const colorDay = new THREE.Color(0x78a7ff), colorSunset = new THREE.Color(0xffa057), colorNight = new THREE.Color(0x050510);
+
+        function animate() {
+            requestAnimationFrame(animate);
+            let time = performance.now(); let delta = (time - lastTime) / 1000; lastTime = time;
+            
+            if (delta > 0.1) delta = 0.1;
+            
+            if (uiLayer.style.display === 'none' && controlsEnabled) {
+                updatePhysics(delta); processRaycast(); handleBreaking(delta);
+            }
+
+            // --- SKY / DAY-NIGHT CYCLE (ported) ---
+            if (skyPivot && sunLight && ambientLight && playerObj) {
+                gameTime += ((Math.PI * 2) / 1200) * delta;
+                skyPivot.rotation.z = gameTime;
+
+                let sunHeight = Math.sin(gameTime), currentSkyColor = new THREE.Color();
+                if (sunHeight > 0.2) currentSkyColor.copy(colorDay);
+                else if (sunHeight > -0.2) {
+                    let lerpFactor = (sunHeight + 0.2) / 0.4;
+                    if (lerpFactor < 0.5) currentSkyColor.lerpColors(colorNight, colorSunset, lerpFactor * 2);
+                    else currentSkyColor.lerpColors(colorSunset, colorDay, (lerpFactor - 0.5) * 2);
+                } else currentSkyColor.copy(colorNight);
+
+                let headVoxel = getVoxel(Math.floor(playerObj.position.x), Math.floor(playerObj.position.y + 1.2), Math.floor(playerObj.position.z));
+                let headInWater = (headVoxel === VOXEL.WATER || headVoxel === VOXEL.WATER_OCEAN);
+
+                if (headInWater) {
+                    if (scene.fog) { scene.fog.color.setHex(0x001133); scene.fog.density = 0.12; }
+                    scene.background = new THREE.Color(0x001133);
+                    sunLight.color.setHex(0x55aaff);
+                    ambientLight.color.setHex(0x55aaff);
+                } else {
+                    scene.background = currentSkyColor;
+                    if (scene.fog) { scene.fog.color.copy(currentSkyColor); scene.fog.density = 0.015; }
+                    sunLight.color.setHex(0xffeedd);
+                    ambientLight.color.setHex(0xffffff);
+                }
+
+                sunLight.intensity = Math.max(0.05, sunHeight) * 1.5;
+                ambientLight.intensity = Math.max(0.15, Math.max(0.05, sunHeight) * 0.8);
+            }
+            
+            if (window.networkManager) {
+                let now = performance.now();
+                if (!window.networkManager.lastSync || now - window.networkManager.lastSync > 20) { 
+                    window.networkManager.sendPlayerUpdate();
+                    window.networkManager.lastSync = now;
+                }
+                
+                for (let id in window.networkManager.remotePlayers) {
+                    let p = window.networkManager.remotePlayers[id];
+                    if (!p.userData.lastPos) p.userData.lastPos = p.position.clone();
+                    if (!p.userData.lastTargetPos) p.userData.lastTargetPos = p.userData.targetPos ? p.userData.targetPos.clone() : p.position.clone();
+
+                    // Ground handling for remote players: if there's solid ground directly
+                    // under the network target, snap/lerp to sit exactly on it (as before).
+                    // If there is NOT solid ground within a few blocks below (e.g. someone
+                    // just mined the block they were standing on), apply real local gravity
+                    // to the rendered position so they actually fall instead of hovering,
+                    // until either they land or a fresh network update catches up.
+                    let remoteGrounded = false;
+                    if (p.userData.targetPos && typeof isSolid === 'function') {
+                        let fx = Math.floor(p.userData.targetPos.x), fz = Math.floor(p.userData.targetPos.z);
+                        let footY = Math.floor(p.userData.targetPos.y);
+                        if (isSolid(fx, footY, fz)) {
+                            let searchY = footY;
+                            while (searchY < footY + 4 && isSolid(fx, searchY, fz)) searchY++;
+                            // Top surface of solid block index searchY is at world Y = searchY + 0.5
+                            // (blocks are rendered centered at their integer index, spanning
+                            // index-0.5 to index+0.5), not searchY+1 - matches isSolid's convention.
+                            p.userData.targetPos.y = searchY + 0.5 + 0.001;
+                            remoteGrounded = true;
+                        } else {
+                            let scanY = footY;
+                            let limit = footY - 4;
+                            while (scanY > limit && !isSolid(fx, scanY, fz)) scanY--;
+                            if (scanY > limit) {
+                                let groundTop = scanY + 0.5;
+                                // Only treat the player as grounded if they're actually close to
+                                // that ground (e.g. minor sync jitter). If the nearest ground is
+                                // more than half a block below the network target - like when the
+                                // block directly under their feet was just mined - leave
+                                // remoteGrounded false so the fall-through gravity sim below
+                                // actually plays, instead of leaving them hovering in place with
+                                // neither a snap nor a fall applied.
+                                if (Math.abs(p.userData.targetPos.y - groundTop) < 0.5) {
+                                    p.userData.targetPos.y = groundTop + 0.001;
+                                    remoteGrounded = true;
+                                }
+                            }
+                        }
+                    }
+                    if (!remoteGrounded && typeof isSolid === 'function') {
+                        // No ground found near the network target at all (block removed
+                        // beneath them, or they're genuinely falling) - simulate gravity on
+                        // the rendered position directly so they visibly drop.
+                        if (!p.userData.fallVel) p.userData.fallVel = 0;
+                        p.userData.fallVel -= gravity * delta;
+                        p.position.y += p.userData.fallVel * delta;
+                        let fx2 = Math.floor(p.position.x), fz2 = Math.floor(p.position.z);
+                        let checkY = Math.floor(p.position.y);
+                        if (isSolid(fx2, checkY, fz2)) {
+                            p.position.y = checkY + 0.5 + 0.001;
+                            p.userData.fallVel = 0;
+                        }
+                        p.userData.targetPos.y = p.position.y;
+                    } else {
+                        p.userData.fallVel = 0;
+                    }
+
+                    // Smoothly interpolate toward the latest networked transform instead of
+                    // snapping instantly, so remote players don't appear to float/clip when
+                    // packets arrive late or out of sync with the frame rate. Y is snapped
+                    // directly (not lerped) once close, so grounded players don't hover due
+                    // to the lerp asymptotically approaching but never quite reaching target.
+                    if (p.userData.targetPos) {
+                        let posLerp = Math.min(1, delta * 24);
+                        p.position.x += (p.userData.targetPos.x - p.position.x) * posLerp;
+                        p.position.z += (p.userData.targetPos.z - p.position.z) * posLerp;
+                        if (Math.abs(p.position.y - p.userData.targetPos.y) < 0.15) {
+                            p.position.y = p.userData.targetPos.y;
+                        } else {
+                            p.position.y += (p.userData.targetPos.y - p.position.y) * posLerp;
+                        }
+                        if (p.position.distanceTo(p.userData.targetPos) < 0.01) p.position.copy(p.userData.targetPos);
+                    }
+                    if (typeof p.userData.targetRotY === 'number') {
+                        let rotLerp = Math.min(1, delta * 20);
+                        let diff = p.userData.targetRotY - p.rotation.y;
+                        while (diff > Math.PI) diff -= Math.PI * 2;
+                        while (diff < -Math.PI) diff += Math.PI * 2;
+                        p.rotation.y += diff * rotLerp;
+                    }
+                    if (typeof p.userData.targetHeadPitch === 'number' && p.userData.headPivot) {
+                        let hLerp = Math.min(1, delta * 20);
+                        // The remote model's parent group is yaw-flipped 180° (model.rotation.y = Math.PI)
+                        // so it faces the right way after network sync. That 180° Y flip inverts how a
+                        // local X rotation reads visually, so the pitch sign must be negated here or
+                        // looking up on one device shows looking down on the other.
+                        let targetPitch = -p.userData.targetHeadPitch;
+                        p.userData.headPivot.rotation.x += (targetPitch - p.userData.headPivot.rotation.x) * hLerp;
+                    }
+
+                    let dy = p.userData.targetPos.y - p.userData.lastTargetPos.y;
+                    let horizDist = Math.sqrt(Math.pow(p.userData.targetPos.x - p.userData.lastTargetPos.x, 2) + Math.pow(p.userData.targetPos.z - p.userData.lastTargetPos.z, 2));
+                    // Network updates land roughly every ~33ms now; use that as the timebase
+                    // instead of per-render delta so speed/air detection isn't noisy between packets.
+                    let netDt = p.userData.lastPacketDt || 0.02;
+                    let horizSpeed = netDt > 0 ? horizDist / netDt : 0; // units/sec, matches local player's horizSpeed
+                    // The 'jump' network event sets jumpTime the instant the remote player presses
+                    // jump, before any position delta exists (position deltas only show up a
+                    // packet or two later). Treat a fresh jumpTime as an immediate air trigger so
+                    // the jump pose shows right away instead of lagging behind real motion.
+                    if (typeof p.userData.jumpTime === 'number') {
+                        p.userData.jumpTime += delta;
+                        if (p.userData.jumpTime > 0.5) p.userData.jumpTime = null;
+                    }
+                    let justJumped = typeof p.userData.jumpTime === 'number';
+                    let inAir = justJumped || Math.abs(dy) > 0.02; // vertical motion => jumping/falling, matches local isGrounded logic
+                    let moving = horizSpeed > 0.5;
+                    if (moving) p.userData.walkTime += delta * horizSpeed * 2.2; else p.userData.walkTime = 0;
+
+                    let tArmLX, tArmRX, tArmLZ = 0, tArmRZ = 0, tLegLX, tLegRX;
+                    if (inAir) {
+                        // Jump/fall pose (mirrors local air-pose)
+                        tArmLX = 0.30; tArmRX = 0.30;
+                        let goingUp = justJumped ? true : dy > 0;
+                        tLegLX = goingUp ? -0.45 : -0.35; tLegRX = goingUp ? 0.30 : 0.25;
+                        if (moving) {
+                            let airSwing = Math.sin(p.userData.walkTime) * 0.2;
+                            tArmLX += airSwing; tArmRX -= airSwing; tLegLX -= airSwing; tLegRX += airSwing;
+                        }
+                    } else {
+                        tArmLX = Math.sin(p.userData.walkTime) * 0.7; tArmRX = -Math.sin(p.userData.walkTime) * 0.7;
+                        tLegLX = -Math.sin(p.userData.walkTime) * 0.7; tLegRX = Math.sin(p.userData.walkTime) * 0.7;
+                    }
+
+                    // Remote attack swing (driven by network 'attack' events)
+                    if (p.userData.isAttacking) {
+                        p.userData.attackTime = (p.userData.attackTime || 0) + delta;
+                        let t = Math.min(1, p.userData.attackTime / attackDuration);
+                        let swingCurve = Math.sin(t * Math.PI);
+                        tArmRX = -1.35 * swingCurve + tArmRX * (1 - swingCurve);
+                        tArmRZ = -0.15 * swingCurve;
+                        if (t >= 1) { p.userData.isAttacking = false; p.userData.attackTime = 0; }
+                    }
+
+                    let rl = Math.min(1, delta * 16);
+                    p.userData.armLPivot.rotation.x += (tArmLX - p.userData.armLPivot.rotation.x) * rl;
+                    p.userData.armRPivot.rotation.x += (tArmRX - p.userData.armRPivot.rotation.x) * rl;
+                    p.userData.armLPivot.rotation.z += (tArmLZ - p.userData.armLPivot.rotation.z) * rl;
+                    p.userData.armRPivot.rotation.z += (tArmRZ - p.userData.armRPivot.rotation.z) * rl;
+                    p.userData.legLPivot.rotation.x += (tLegLX - p.userData.legLPivot.rotation.x) * rl;
+                    p.userData.legRPivot.rotation.x += (tLegRX - p.userData.legRPivot.rotation.x) * rl;
+
+                    // Brief visible knockback flinch (cosmetic; network sync will resettle the real position)
+                    if (p.userData.knockbackTime > 0) {
+                        p.userData.knockbackTime -= delta;
+                        let kb = p.userData.knockback;
+                        p.position.x += kb.x * delta; p.position.z += kb.z * delta;
+                        p.position.y += kb.y * delta; kb.y -= gravity * delta;
+                    }
+                    
+                    p.userData.lastPos.copy(p.position);
+                }
+            }
+            
+            for (let i = droppedItems.length - 1; i >= 0; i--) {
+                let item = droppedItems[i]; item.life += delta;
+                item.mesh.position.addScaledVector(item.mesh.userData.velocity, delta);
+                item.mesh.userData.velocity.y -= gravity * delta * 0.5; item.mesh.rotation.y += delta * 2;
+                
+                let bx = Math.floor(item.mesh.position.x), by = Math.floor(item.mesh.position.y), bz = Math.floor(item.mesh.position.z);
+                if (getVoxel(bx, by, bz) !== VOXEL.AIR) {
+                    item.mesh.userData.velocity.set(0, 0, 0); item.mesh.position.y = Math.ceil(item.mesh.position.y) - 0.15;
+                }
+                
+                if (item.life > 2.0 && playerObj.position.distanceTo(item.mesh.position) < 1.5) {
+                    addToInventory(item.type); scene.remove(item.mesh); droppedItems.splice(i, 1);
+                    if (window.networkManager) window.networkManager.sendPickup(item.netId);
+                } else if (item.life > 60) {
+                    scene.remove(item.mesh); droppedItems.splice(i, 1);
+                }
+            }
+            
+            if (renderer && scene && camera) renderer.render(scene, camera);
+            if (isInventoryOpen && uiRenderer && uiScene && uiCamera) {
+                uiPlayerObj.rotation.y += delta * 0.5; uiRenderer.render(uiScene, uiCamera);
+            }
+        }
+    </script>
+</body>
+</html>
